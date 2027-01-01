@@ -1,13 +1,26 @@
-import { AlertCircle, Cloud, LogOut, Snowflake } from 'lucide-react';
+import { useState } from 'react';
+import {
+  AlertCircle,
+  Cloud,
+  Lock,
+  LockOpen,
+  LogOut,
+  ScanFace,
+  Snowflake,
+} from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
+import { LockScreen } from './components/LockScreen';
 import { CountdownSection } from './components/CountdownSection';
 import { WishListSection } from './components/WishListSection';
 import { RouletteSection } from './components/RouletteSection';
 import { useAuth } from './hooks/useAuth';
+import { useBiometricLock } from './hooks/useBiometricLock';
 import { useFirestoreBoard } from './hooks/useFirestoreBoard';
 import { isFirebaseConfigured } from './lib/firebase';
 
 export function App() {
+  const [showLockPanel, setShowLockPanel] = useState(false);
+
   const {
     user,
     loading: authLoading,
@@ -17,6 +30,20 @@ export function App() {
     signInWithGoogle,
     logout,
   } = useAuth();
+
+  const {
+    lockEnabled,
+    isSupported: isLockSupported,
+    isLocked,
+    busy: lockBusy,
+    feedback: lockFeedback,
+    enableLock,
+    disableLock,
+    lockNow,
+    unlock,
+    skipLock,
+    clearFeedback,
+  } = useBiometricLock();
 
   const canSync = isFirebaseConfigured && !authLoading && isAllowed;
 
@@ -30,6 +57,20 @@ export function App() {
     toggleItem,
     deleteItem,
   } = useFirestoreBoard(canSync);
+
+  const handleToggleLockSetting = () => {
+    if (!user) return;
+    if (lockEnabled) {
+      disableLock();
+    } else {
+      void enableLock(user.uid, user.email ?? user.displayName ?? 'DuoPlan');
+    }
+  };
+
+  const handleTogglePanel = () => {
+    clearFeedback();
+    setShowLockPanel((prev) => !prev);
+  };
 
   const renderContent = () => {
     if (!isFirebaseConfigured) {
@@ -50,6 +91,17 @@ export function App() {
     }
     if (!isAllowed) {
       return <AuthScreen mode="unauthorized" user={user} onLogout={logout} />;
+    }
+    if (isLocked) {
+      return (
+        <LockScreen
+          busy={lockBusy}
+          feedback={lockFeedback}
+          onUnlock={unlock}
+          onSkip={skipLock}
+          onDisableLock={disableLock}
+        />
+      );
     }
 
     return (
@@ -95,6 +147,25 @@ export function App() {
               )}
               <span>{boardLoading ? '読込中' : '同期中'}</span>
             </span>
+
+            <button
+              type="button"
+              onClick={handleTogglePanel}
+              title="Face ID / Touch ID ロック設定"
+              aria-label="Face ID / Touch ID ロック設定"
+              className={`p-2 rounded-full border transition shadow-sm cursor-pointer ${
+                showLockPanel || lockEnabled
+                  ? 'bg-[#EAF6FF] border-[#7CC9E8] text-[#4C87B0]'
+                  : 'bg-white/80 border-[#CBEAF8] text-[#6B8AA6] hover:text-[#2C4966] hover:bg-white'
+              }`}
+            >
+              {lockEnabled ? (
+                <Lock className="w-3.5 h-3.5" />
+              ) : (
+                <LockOpen className="w-3.5 h-3.5" />
+              )}
+            </button>
+
             <button
               type="button"
               onClick={logout}
@@ -106,6 +177,74 @@ export function App() {
             </button>
           </div>
         </header>
+
+        {/* 生体認証ロック設定パネル（開閉式） */}
+        {showLockPanel && (
+          <section className="ice-card rounded-[24px] p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-xl bg-[#EAF6FF] flex items-center justify-center text-[#5AA8D4] shrink-0">
+                  <ScanFace className="w-4 h-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[#2C4966]">
+                    Face ID / Touch ID ロック
+                  </p>
+                  <p className="text-[11px] font-medium text-[#6B8AA6]">
+                    {isLockSupported === false
+                      ? 'この端末は未対応のため自動スキップされます'
+                      : '起動時に生体認証でロック解除します（この端末のみ）'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={lockEnabled}
+                disabled={lockBusy || (isLockSupported === false && !lockEnabled)}
+                onClick={handleToggleLockSetting}
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                  lockEnabled ? 'bg-[#7CC9E8]' : 'bg-[#D3E7F2]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition ${
+                    lockEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {lockEnabled && isLockSupported && (
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowLockPanel(false);
+                    lockNow();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EAF6FF] hover:bg-[#DCF1FC] text-[11px] font-bold text-[#4C87B0] transition cursor-pointer"
+                >
+                  <Lock className="w-3 h-3" />
+                  <span>今すぐロックして試す</span>
+                </button>
+              </div>
+            )}
+
+            {lockFeedback && (
+              <div
+                className={`rounded-2xl px-3 py-2 text-[11px] font-bold border ${
+                  lockFeedback.type === 'error'
+                    ? 'bg-[#FFF3F6] border-[#FAD4DE] text-[#B84A66]'
+                    : 'bg-[#F2FAFF] border-[#D8EEF9] text-[#4C87B0]'
+                }`}
+              >
+                {lockFeedback.text}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Firestore エラーバナー */}
         {boardError && (

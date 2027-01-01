@@ -1,12 +1,136 @@
-import { HardDrive } from 'lucide-react';
+import { AlertCircle, Cloud, LogOut, Snowflake } from 'lucide-react';
+import { AuthScreen } from './components/AuthScreen';
 import { CountdownSection } from './components/CountdownSection';
 import { WishListSection } from './components/WishListSection';
 import { RouletteSection } from './components/RouletteSection';
-import { useBoardStorage } from './hooks/useBoardStorage';
+import { useAuth } from './hooks/useAuth';
+import { useFirestoreBoard } from './hooks/useFirestoreBoard';
+import { isFirebaseConfigured } from './lib/firebase';
 
 export function App() {
-  const { config, items, updateConfig, addItem, toggleItem, deleteItem } =
-    useBoardStorage();
+  const {
+    user,
+    loading: authLoading,
+    signingIn,
+    authError,
+    isAllowed,
+    signInWithGoogle,
+    logout,
+  } = useAuth();
+
+  const canSync = isFirebaseConfigured && !authLoading && isAllowed;
+
+  const {
+    config,
+    items,
+    loading: boardLoading,
+    error: boardError,
+    updateConfig,
+    addItem,
+    toggleItem,
+    deleteItem,
+  } = useFirestoreBoard(canSync);
+
+  const renderContent = () => {
+    if (!isFirebaseConfigured) {
+      return <AuthScreen mode="unconfigured" />;
+    }
+    if (authLoading) {
+      return <AuthScreen mode="loading" />;
+    }
+    if (!user) {
+      return (
+        <AuthScreen
+          mode="login"
+          signingIn={signingIn}
+          authError={authError}
+          onSignIn={signInWithGoogle}
+        />
+      );
+    }
+    if (!isAllowed) {
+      return <AuthScreen mode="unauthorized" user={user} onLogout={logout} />;
+    }
+
+    return (
+      <div className="space-y-6">
+        {/* ヘッダー */}
+        <header className="flex items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {/* グレイシア風ロゴ（ひし形＋結晶） */}
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#B8E3F5] to-[#7CC9E8] flex items-center justify-center shadow-sm border border-white shrink-0">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="white"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z"
+                  fill="rgba(255,255,255,0.35)"
+                />
+              </svg>
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-xl font-extrabold tracking-tight text-[#2C4966] leading-tight">
+                Futari Board
+              </h1>
+              <p className="text-[11px] font-medium text-[#6B8AA6] truncate">
+                ふたりだけのちいさなボード ❄️
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="px-2.5 py-1.5 rounded-full bg-white/80 border border-[#CBEAF8] text-[11px] font-bold text-[#5A85A8] flex items-center gap-1.5 shadow-sm">
+              {boardLoading ? (
+                <Snowflake className="w-3.5 h-3.5 text-[#7CC9E8] animate-spin" />
+              ) : (
+                <Cloud className="w-3.5 h-3.5 text-[#7CC9E8]" />
+              )}
+              <span>{boardLoading ? '読込中' : '同期中'}</span>
+            </span>
+            <button
+              type="button"
+              onClick={logout}
+              title="ログアウト"
+              aria-label="ログアウト"
+              className="p-2 rounded-full bg-white/80 border border-[#CBEAF8] text-[#6B8AA6] hover:text-[#2C4966] hover:bg-white transition shadow-sm cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </header>
+
+        {/* Firestore エラーバナー */}
+        {boardError && (
+          <div className="rounded-2xl bg-[#FFF3F6] border border-[#FAD4DE] px-4 py-3 text-xs font-bold text-[#B84A66] flex items-start gap-2 shadow-sm">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <p className="leading-relaxed">{boardError}</p>
+          </div>
+        )}
+
+        {/* セクション1: 記念日＆イベントカウントダウン */}
+        <CountdownSection config={config} onSave={updateConfig} />
+
+        {/* セクション2: ふたりの「やりたいこと・欲しいもの」リスト */}
+        <WishListSection
+          items={items}
+          onAdd={addItem}
+          onToggle={toggleItem}
+          onDelete={deleteItem}
+        />
+
+        {/* セクション3: 即決ルーレット */}
+        <RouletteSection items={items} />
+      </div>
+    );
+  };
 
   return (
     <div className="relative min-h-screen">
@@ -32,58 +156,8 @@ export function App() {
         </div>
       </div>
 
-      <main className="relative z-10 max-w-md mx-auto px-4 py-6 pb-16 space-y-6">
-        {/* ヘッダー */}
-        <header className="flex items-center justify-between px-1">
-          <div className="flex items-center gap-2.5">
-            {/* グレイシア風ロゴ（ひし形＋結晶） */}
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#B8E3F5] to-[#7CC9E8] flex items-center justify-center shadow-sm border border-white shrink-0">
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="white"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path
-                  d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z"
-                  fill="rgba(255,255,255,0.35)"
-                />
-              </svg>
-            </div>
-            <div>
-              <h1 className="text-xl font-extrabold tracking-tight text-[#2C4966] leading-tight">
-                Futari Board
-              </h1>
-              <p className="text-[11px] font-medium text-[#6B8AA6]">
-                ふたりだけのちいさなボード ❄️
-              </p>
-            </div>
-          </div>
-
-          <span className="px-3 py-1.5 rounded-full bg-white/80 border border-[#CBEAF8] text-[11px] font-bold text-[#5A85A8] flex items-center gap-1.5 shadow-sm">
-            <HardDrive className="w-3.5 h-3.5 text-[#7CC9E8]" />
-            <span>ローカル保存</span>
-          </span>
-        </header>
-
-        {/* セクション1: 記念日＆イベントカウントダウン */}
-        <CountdownSection config={config} onSave={updateConfig} />
-
-        {/* セクション2: ふたりの「やりたいこと・欲しいもの」リスト */}
-        <WishListSection
-          items={items}
-          onAdd={addItem}
-          onToggle={toggleItem}
-          onDelete={deleteItem}
-        />
-
-        {/* セクション3: 即決ルーレット */}
-        <RouletteSection items={items} />
+      <main className="relative z-10 max-w-md mx-auto px-4 py-6 pb-16">
+        {renderContent()}
       </main>
     </div>
   );

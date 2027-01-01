@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Check, Copy, LogOut, ShieldAlert, Snowflake, Wrench } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import type { AuthErrorDetail } from '../hooks/useAuth';
 
 type AuthScreenProps = {
   mode: 'unconfigured' | 'loading' | 'login' | 'unauthorized';
   user?: User | null;
   signingIn?: boolean;
-  authError?: string | null;
+  authError?: AuthErrorDetail | null;
   onSignIn?: () => void;
   onLogout?: () => void;
 };
@@ -102,8 +103,15 @@ export function AuthScreen({
             </p>
 
             {authError && (
-              <div className="mb-4 rounded-2xl bg-[#FFF3F6] border border-[#FAD4DE] px-3.5 py-2.5 text-xs font-bold text-[#B84A66] text-left">
-                {authError}
+              <div className="mb-4 rounded-2xl bg-[#FFF3F6] border border-[#FAD4DE] px-3.5 py-2.5 text-left">
+                <p className="text-xs font-bold text-[#B84A66]">
+                  {authError.message}
+                </p>
+                {authError.code && (
+                  <p className="mt-1 text-[10px] font-mono text-[#B84A66]/80 break-all">
+                    code: {authError.code}
+                  </p>
+                )}
               </div>
             )}
 

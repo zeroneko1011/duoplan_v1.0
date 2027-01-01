@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/__/auth/:path*",
+      "destination": "https://duoplan-d4fc8.firebaseapp.com/__/auth/:path*"
+    },
+    {
+      "source": "/__/firebase/init.json",
+      "destination": "https://duoplan-d4fc8.firebaseapp.com/__/firebase/init.json"
+    }
+  ]
+}

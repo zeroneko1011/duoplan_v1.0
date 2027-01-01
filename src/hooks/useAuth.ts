@@ -64,15 +64,34 @@ export function useAuth() {
       return;
     }
 
-    // リダイレクトログインから復帰した際のエラーを検知
-    void getRedirectResult(auth).catch((err) => {
-      console.error('[DuoPlan Redirect Auth Error]', err);
-      setAuthError(formatAuthError(err));
-    });
+    let authReady = false;
+    let redirectReady = false;
+    const finishIfReady = () => {
+      if (authReady && redirectReady) {
+        setLoading(false);
+      }
+    };
+
+    // リダイレクトログインの完了を待ってからローディングを解除
+    void getRedirectResult(auth)
+      .then((result) => {
+        if (result?.user) {
+          setUser(result.user);
+        }
+      })
+      .catch((err) => {
+        console.error('[DuoPlan Redirect Auth Error]', err);
+        setAuthError(formatAuthError(err));
+      })
+      .finally(() => {
+        redirectReady = true;
+        finishIfReady();
+      });
 
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
-      setLoading(false);
+      authReady = true;
+      finishIfReady();
     });
 
     return () => unsubscribe();

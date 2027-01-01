@@ -10,6 +10,9 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+      workbox: {
+        navigateFallbackDenylist: [/^\/__\/auth/, /^\/__\/firebase/],
+      },
       manifest: {
         name: 'DuoPlan',
         short_name: 'DuoPlan',

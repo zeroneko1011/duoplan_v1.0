@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'M PLUS Rounded 1c', sans-serif;
+    background: linear-gradient(180deg, #EAF6FF 0%, #F5FBFF 45%, #E3F4FC 100%);
+    color: #2C4966;
+    min-height: 100vh;
+  }
+}
+
+/* グレイシア風の柔らかいガラス・カード表現 */
+.ice-card {
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(12px);
+  border: 1.5px solid rgba(184, 227, 245, 0.7);
+  box-shadow:
+    0 12px 30px -12px rgba(124, 201, 232, 0.35),
+    0 4px 10px -4px rgba(44, 73, 102, 0.04);
+}
+
+.ice-btn {
+  background: linear-gradient(135deg, #8ED4F0 0%, #6BBEE2 100%);
+  color: #FFFFFF;
+  box-shadow: 0 6px 16px -4px rgba(107, 190, 226, 0.55);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+}
+
+.ice-btn:hover:not(:disabled) {
+  filter: brightness(1.03);
+  transform: translateY(-1px);
+}
+
+.ice-btn:active:not(:disabled) {
+  transform: translateY(1px) scale(0.98);
+  box-shadow: 0 2px 8px -2px rgba(107, 190, 226, 0.5);
+}
+
+.ice-btn:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+/* ふわふわ浮く雪の結晶 */
+@keyframes floatSnow {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-8px) rotate(12deg);
+  }
+}
+
+.snow-float {
+  animation: floatSnow 4.5s ease-in-out infinite;
+}
+
+/* ルーレット抽選結果のポップイン演出 */
+@keyframes popIn {
+  0% {
+    transform: scale(0.88);
+    opacity: 0.4;
+  }
+  60% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.pop-in {
+  animation: popIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* カスタムスクロールバー */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #B8E3F5;
+  border-radius: 999px;
+}

@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
+  getRedirectResult,
   onAuthStateChanged,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -62,6 +64,12 @@ export function useAuth() {
       return;
     }
 
+    // リダイレクトログインから復帰した際のエラーを検知
+    void getRedirectResult(auth).catch((err) => {
+      console.error('[DuoPlan Redirect Auth Error]', err);
+      setAuthError(formatAuthError(err));
+    });
+
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
       setLoading(false);
@@ -76,12 +84,44 @@ export function useAuth() {
     if (!auth || signingIn) return;
     setSigningIn(true);
     setAuthError(null);
+
+    const runRedirect = async () => {
+      if (!auth) return;
+      try {
+        await signInWithRedirect(auth, googleProvider);
+      } catch (redirectErr) {
+        console.error('[DuoPlan Redirect Auth Error]', redirectErr);
+        setAuthError(formatAuthError(redirectErr));
+        setSigningIn(false);
+      }
+    };
+
+    // window.open が使えない環境では最初からリダイレクトログインを使用
+    if (typeof window.open !== 'function') {
+      await runRedirect();
+      return;
+    }
+
     try {
       await signInWithPopup(auth, googleProvider);
+      setSigningIn(false);
     } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String(err.code)
+          : '';
+      const shouldFallbackToRedirect =
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment' ||
+        err instanceof TypeError;
+
+      if (shouldFallbackToRedirect) {
+        await runRedirect();
+        return;
+      }
+
       console.error('[DuoPlan Auth Error]', err);
       setAuthError(formatAuthError(err));
-    } finally {
       setSigningIn(false);
     }
   };

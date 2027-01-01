@@ -12,26 +12,13 @@ type AuthScreenProps = {
   onLogout?: () => void;
 };
 
-function CrystalBadge() {
+function AppIconBadge() {
   return (
-    <div className="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-br from-[#B8E3F5] to-[#7CC9E8] flex items-center justify-center shadow-md border-2 border-white mb-4">
-      <svg
-        width="34"
-        height="34"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="white"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path
-          d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z"
-          fill="rgba(255,255,255,0.35)"
-        />
-      </svg>
-    </div>
+    <img
+      src="/pwa-192x192.png"
+      alt="DuoPlan"
+      className="w-16 h-16 mx-auto rounded-3xl object-cover shadow-md border-2 border-white mb-4"
+    />
   );
 }
 
@@ -61,7 +48,7 @@ export function AuthScreen({
       <div className="ice-card rounded-[32px] p-8 w-full text-center">
         {mode === 'loading' && (
           <div className="py-6 flex flex-col items-center gap-3">
-            <CrystalBadge />
+            <AppIconBadge />
             <div className="flex items-center gap-2 text-sm font-bold text-[#6B8AA6]">
               <Snowflake className="w-4 h-4 text-[#7CC9E8] animate-spin" />
               <span>読み込み中...</span>
@@ -94,7 +81,7 @@ export function AuthScreen({
 
         {mode === 'login' && (
           <div>
-            <CrystalBadge />
+            <AppIconBadge />
             <h1 className="text-2xl font-extrabold text-[#2C4966] mb-1">
               DuoPlan
             </h1>

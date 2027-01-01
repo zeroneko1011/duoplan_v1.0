@@ -115,25 +115,11 @@ export function App() {
         {/* ヘッダー */}
         <header className="flex items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2.5 min-w-0">
-            {/* グレイシア風ロゴ（ひし形＋結晶） */}
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#B8E3F5] to-[#7CC9E8] flex items-center justify-center shadow-sm border border-white shrink-0">
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="white"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path
-                  d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z"
-                  fill="rgba(255,255,255,0.35)"
-                />
-              </svg>
-            </div>
+            <img
+              src="/pwa-192x192.png"
+              alt="DuoPlan"
+              className="w-10 h-10 rounded-2xl object-cover shadow-sm border border-white shrink-0"
+            />
             <div className="min-w-0">
               <h1 className="text-xl font-extrabold tracking-tight text-[#2C4966] leading-tight">
                 DuoPlan

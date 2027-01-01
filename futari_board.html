@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Futari Board - Design Draft</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'M PLUS Rounded 1c', sans-serif;
+      background: linear-gradient(180deg, #EAF6FF 0%, #F5FBFF 45%, #E3F4FC 100%);
+      color: #2C4966;
+      min-height: 100vh;
+    }
+
+    /* 柔らかいグレイシア風のガラス・カード表現 */
+    .ice-card {
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(12px);
+      border: 1.5px solid rgba(184, 227, 245, 0.7);
+      box-shadow: 0 12px 30px -12px rgba(124, 201, 232, 0.35), 0 4px 10px -4px rgba(44, 73, 102, 0.04);
+    }
+
+    .ice-btn {
+      background: linear-gradient(135deg, #8ED4F0 0%, #6BBEE2 100%);
+      color: #FFFFFF;
+      box-shadow: 0 6px 16px -4px rgba(107, 190, 226, 0.55);
+      transition: transform 0.15s ease, box-shadow 0.15s ease, filter 0.15s ease;
+    }
+    .ice-btn:hover {
+      filter: brightness(1.03);
+      transform: translateY(-1px);
+    }
+    .ice-btn:active {
+      transform: translateY(1px) scale(0.98);
+      box-shadow: 0 2px 8px -2px rgba(107, 190, 226, 0.5);
+    }
+
+    /* ふわふわ浮く雪の結晶 */
+    @keyframes floatSnow {
+      0%, 100% { transform: translateY(0px) rotate(0deg); }
+      50% { transform: translateY(-8px) rotate(12deg); }
+    }
+    .snow-float {
+      animation: floatSnow 4.5s ease-in-out infinite;
+    }
+
+    /* ルーレット抽選アニメーション */
+    @keyframes popIn {
+      0% { transform: scale(0.88); opacity: 0.4; }
+      60% { transform: scale(1.05); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .pop-in {
+      animation: popIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* カスタムスクロールバー */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #B8E3F5;
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-[#B8E3F5] selection:text-[#2C4966]">
+  <!-- 背景の装飾（雪の結晶モチーフ） -->
+  <div class="fixed inset-0 pointer-events-none overflow-hidden z-0">
+    <div class="absolute top-12 -left-6 text-[#CBEAF8] text-7xl opacity-60 snow-float">❄</div>
+    <div class="absolute top-52 -right-4 text-[#B8E3F5] text-6xl opacity-50 snow-float" style="animation-delay: 1.2s;">✦</div>
+    <div class="absolute bottom-24 left-6 text-[#CBEAF8] text-5xl opacity-50 snow-float" style="animation-delay: 2.3s;">❄</div>
+  </div>
+
+  <!-- ドラフト確認用の上部モード切替バー -->
+  <div class="sticky top-0 z-40 bg-white/80 backdrop-blur-md border-b border-[#D7EEF9] px-4 py-2">
+    <div class="max-w-md mx-auto flex items-center justify-between gap-2">
+      <span class="text-[11px] font-bold tracking-wide text-[#6B8AA6]">DESIGN DRAFT</span>
+      <div class="flex gap-1 bg-[#EAF6FF] p-1 rounded-full">
+        <button id="viewMainBtn" onclick="switchView('main')" class="px-3 py-1 rounded-full text-xs font-bold bg-white text-[#2C4966] shadow-sm transition">ホーム</button>
+        <button id="viewLockBtn" onclick="switchView('lock')" class="px-3 py-1 rounded-full text-xs font-bold text-[#6B8AA6] transition">Face ID</button>
+        <button id="viewLoginBtn" onclick="switchView('login')" class="px-3 py-1 rounded-full text-xs font-bold text-[#6B8AA6] transition">ログイン</button>
+      </div>
+    </div>
+  </div>
+
+  <main class="relative z-10 max-w-md mx-auto px-4 py-6 pb-16">
+    <!-- ========== ビュー1: メイン画面（1画面縦並び） ========== -->
+    <div id="view-main" class="space-y-6">
+      <!-- ヘッダー -->
+      <header class="flex items-center justify-between px-1">
+        <div class="flex items-center gap-2.5">
+          <!-- グレイシア風ロゴ（ひし形＋結晶） -->
+          <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#B8E3F5] to-[#7CC9E8] flex items-center justify-center shadow-sm border border-white">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z" fill="rgba(255,255,255,0.35)"/>
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-xl font-extrabold tracking-tight text-[#2C4966] leading-tight">Futari Board</h1>
+            <p class="text-[11px] font-medium text-[#6B8AA6]">ふたりだけのちいさなボード ❄️</p>
+          </div>
+        </div>
+        <button onclick="switchView('lock')" title="ロック画面プレビュー" class="px-3 py-1.5 rounded-full bg-white/80 border border-[#CBEAF8] text-[11px] font-bold text-[#5A85A8] hover:bg-white transition flex items-center gap-1 shadow-sm">
+          <span>🔒</span><span>同期中</span>
+        </button>
+      </header>
+
+      <!-- セクション1: 記念日＆イベントカウントダウン -->
+      <section class="ice-card rounded-[28px] p-5 relative overflow-hidden">
+        <div class="absolute -top-8 -right-8 w-28 h-28 rounded-full bg-[#E3F4FC] opacity-70"></div>
+        <div class="relative">
+          <div class="flex items-center justify-between mb-3">
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EAF6FF] text-[#4C87B0] text-xs font-bold">
+              <span>📅</span>
+              <span id="countdownTitleDisplay">次のデート</span>
+            </span>
+            <button onclick="toggleEditCountdown()" id="editCountdownBtn" class="text-xs font-bold text-[#6B8AA6] hover:text-[#2C4966] px-2.5 py-1 rounded-full hover:bg-[#F0F8FF] transition">
+              編集
+            </button>
+          </div>
+
+          <!-- 表示モード -->
+          <div id="countdownViewMode" class="text-center py-2">
+            <div class="flex items-baseline justify-center gap-2">
+              <span class="text-sm font-bold text-[#6B8AA6]">あと</span>
+              <span id="daysRemaining" class="text-6xl font-extrabold text-[#2C4966] tracking-tight tabular-nums leading-none">12</span>
+              <span class="text-base font-bold text-[#6B8AA6]">日</span>
+            </div>
+            <p id="targetDateDisplay" class="text-xs font-medium text-[#6B8AA6] mt-2">2027年1月14日</p>
+
+            <!-- ひとことメモ -->
+            <div class="mt-4 bg-[#F2FAFF] border border-[#DCEFF9] rounded-2xl px-4 py-3 text-left flex items-start gap-2.5">
+              <span class="text-base mt-0.5">💬</span>
+              <p id="memoDisplay" class="text-sm font-medium text-[#2C4966] leading-relaxed">
+                今度は水族館に行って、帰りにパフェ食べようね🍨
+              </p>
+            </div>
+          </div>
+
+          <!-- 編集モード -->
+          <div id="countdownEditMode" class="hidden space-y-3 pt-1">
+            <div>
+              <label class="block text-[11px] font-bold text-[#6B8AA6] mb-1">タイトル</label>
+              <input id="editTitleInput" type="text" class="w-full px-3.5 py-2 rounded-2xl border border-[#CBEAF8] bg-[#F8FCFF] text-sm font-medium text-[#2C4966] focus:outline-none focus:ring-2 focus:ring-[#7CC9E8]" value="次のデート" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-[#6B8AA6] mb-1">日付</label>
+              <input id="editDateInput" type="date" class="w-full px-3.5 py-2 rounded-2xl border border-[#CBEAF8] bg-[#F8FCFF] text-sm font-medium text-[#2C4966] focus:outline-none focus:ring-2 focus:ring-[#7CC9E8]" />
+            </div>
+            <div>
+              <label class="block text-[11px] font-bold text-[#6B8AA6] mb-1">ひとことメモ</label>
+              <textarea id="editMemoInput" rows="2" class="w-full px-3.5 py-2 rounded-2xl border border-[#CBEAF8] bg-[#F8FCFF] text-sm font-medium text-[#2C4966] focus:outline-none focus:ring-2 focus:ring-[#7CC9E8] resize-none"></textarea>
+            </div>
+            <div class="flex gap-2 justify-end pt-1">
+              <button onclick="toggleEditCountdown()" class="px-4 py-2 rounded-2xl text-xs font-bold text-[#6B8AA6] hover:bg-[#F0F8FF]">キャンセル</button>
+              <button onclick="saveCountdown()" class="ice-btn px-5 py-2 rounded-2xl text-xs font-bold">保存する</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- セクション2: ふたりの「やりたいこと・欲しいもの」リスト -->
+      <section class="ice-card rounded-[28px] p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-extrabold text-[#2C4966] flex items-center gap-2">
+            <span class="w-7 h-7 rounded-xl bg-[#EAF6FF] flex items-center justify-center text-sm">✨</span>
+            ふたりのリスト
+          </h2>
+          <span id="itemCountBadge" class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-[#EAF6FF] text-[#4C87B0]">残り 5 件</span>
+        </div>
+
+        <!-- 追加フォーム -->
+        <form onsubmit="addItem(event)" class="space-y-2.5 mb-4">
+          <div class="flex gap-2">
+            <input
+              id="newItemTitle"
+              type="text"
+              placeholder="やりたいこと・食べたいもの..."
+              class="flex-1 min-w-0 px-3.5 py-2.5 rounded-2xl border border-[#CBEAF8] bg-[#F8FCFF] text-sm font-medium text-[#2C4966] placeholder:text-[#98B4C9] focus:outline-none focus:ring-2 focus:ring-[#7CC9E8]"
+            />
+            <button type="submit" class="ice-btn px-4 py-2.5 rounded-2xl text-sm font-bold shrink-0">
+              追加
+            </button>
+          </div>
+          <div class="flex gap-1.5 overflow-x-auto pb-1" id="addCategoryPills">
+            <button type="button" onclick="selectAddCategory('eat')" data-cat="eat" class="cat-pill px-3 py-1 rounded-full text-xs font-bold bg-[#7CC9E8] text-white transition shrink-0">🍽 ごはん</button>
+            <button type="button" onclick="selectAddCategory('go')" data-cat="go" class="cat-pill px-3 py-1 rounded-full text-xs font-bold bg-[#EAF6FF] text-[#5A85A8] transition shrink-0">🎡 おでかけ</button>
+            <button type="button" onclick="selectAddCategory('watch')" data-cat="watch" class="cat-pill px-3 py-1 rounded-full text-xs font-bold bg-[#EAF6FF] text-[#5A85A8] transition shrink-0">🎬 映画・動画</button>
+            <button type="button" onclick="selectAddCategory('buy')" data-cat="buy" class="cat-pill px-3 py-1 rounded-full text-xs font-bold bg-[#EAF6FF] text-[#5A85A8] transition shrink-0">🛍 欲しいもの</button>
+          </div>
+        </form>
+
+        <!-- リスト本体 -->
+        <ul id="wishList" class="space-y-2">
+          <!-- JSで描画 -->
+        </ul>
+      </section>
+
+      <!-- セクション3: 即決ルーレット -->
+      <section class="ice-card rounded-[28px] p-5">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-base font-extrabold text-[#2C4966] flex items-center gap-2">
+            <span class="w-7 h-7 rounded-xl bg-[#EAF6FF] flex items-center justify-center text-sm">🎲</span>
+            即決ルーレット
+          </h2>
+          <span class="text-[11px] font-bold text-[#6B8AA6]">未完了から抽選</span>
+        </div>
+
+        <!-- 絞り込みチップ -->
+        <div class="flex gap-1.5 overflow-x-auto pb-2 mb-3" id="rouletteFilterPills">
+          <button type="button" onclick="selectRouletteFilter('all')" data-filter="all" class="filter-pill px-3 py-1 rounded-full text-xs font-bold bg-[#2C4966] text-white transition shrink-0">すべて</button>
+          <button type="button" onclick="selectRouletteFilter('eat')" data-filter="eat" class="filter-pill px-3 py-1 rounded-full text-xs font-bold bg-[#EAF6FF] text-[#5A85A8] transition shrink-0">🍽 ごはん</button>
+          <button type="button" onclick="selectRouletteFilter('go')" data-filter="go" class="filter-pill px-3 py-1 rounded-full text-xs font-bold bg-[#EAF6FF] text-[#5A85A8] transition shrink-0">🎡 おでかけ</button>
+          <button type="button" onclick="selectRouletteFilter('watch')" data-filter="watch" class="filter-pill px-3 py-1 rounded-full text-xs font-bold bg-[#EAF6FF] text-[#5A85A8] transition shrink-0">🎬 映画・動画</button>
+          <button type="button" onclick="selectRouletteFilter('buy')" data-filter="buy" class="filter-pill px-3 py-1 rounded-full text-xs font-bold bg-[#EAF6FF] text-[#5A85A8] transition shrink-0">🛍 欲しいもの</button>
+        </div>
+
+        <!-- 結果表示ボックス -->
+        <div class="rounded-3xl bg-gradient-to-br from-[#F2FAFF] to-[#E5F4FC] border-2 border-dashed border-[#A6D8F0] p-6 text-center min-h-[120px] flex flex-col items-center justify-center mb-4">
+          <p id="rouletteSub" class="text-[11px] font-bold text-[#6B8AA6] mb-1">今日なににする？</p>
+          <div id="rouletteResult" class="text-xl font-extrabold text-[#2C4966]">
+            ボタンを押して決定！ ❄️
+          </div>
+        </div>
+
+        <button id="spinBtn" onclick="spinRoulette()" class="ice-btn w-full py-3.5 rounded-2xl text-base font-extrabold tracking-wide flex items-center justify-center gap-2">
+          <span>❄️</span>
+          <span>ルーレットを回す！</span>
+        </button>
+      </section>
+    </div>
+
+    <!-- ========== ビュー2: Face IDロック画面プレビュー ========== -->
+    <div id="view-lock" class="hidden min-h-[75vh] flex flex-col items-center justify-center">
+      <div class="ice-card rounded-[32px] p-8 w-full text-center">
+        <div class="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-br from-[#B8E3F5] to-[#7CC9E8] flex items-center justify-center shadow-md border-2 border-white mb-5">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M7 3H5a2 2 0 0 0-2 2v2"/>
+            <path d="M17 3h2a2 2 0 0 1 2 2v2"/>
+            <path d="M21 17v2a2 2 0 0 1-2 2h-2"/>
+            <path d="M3 17v2a2 2 0 0 0 2 2h2"/>
+            <path d="M9 10h.01"/>
+            <path d="M15 10h.01"/>
+            <path d="M9.5 15a3.5 3.5 0 0 0 5 0"/>
+          </svg>
+        </div>
+        <h2 class="text-xl font-extrabold text-[#2C4966] mb-1">ロック中</h2>
+        <p class="text-xs font-medium text-[#6B8AA6] mb-6">Face ID でロックを解除してね</p>
+        <button onclick="switchView('main')" class="ice-btn w-full py-3.5 rounded-2xl text-sm font-bold">
+          Face ID で解除する（プレビュー）
+        </button>
+      </div>
+    </div>
+
+    <!-- ========== ビュー3: Googleログイン画面プレビュー ========== -->
+    <div id="view-login" class="hidden min-h-[75vh] flex flex-col items-center justify-center">
+      <div class="ice-card rounded-[32px] p-8 w-full text-center">
+        <div class="w-16 h-16 mx-auto rounded-3xl bg-gradient-to-br from-[#B8E3F5] to-[#7CC9E8] flex items-center justify-center shadow-md border-2 border-white mb-4">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2L14.8 9.2L22 12L14.8 14.8L12 22L9.2 14.8L2 12L9.2 9.2L12 2Z" fill="rgba(255,255,255,0.35)"/>
+          </svg>
+        </div>
+        <h2 class="text-2xl font-extrabold text-[#2C4966] mb-1">Futari Board</h2>
+        <p class="text-xs font-medium text-[#6B8AA6] mb-7">ふたりだけの招待制ボード ❄️</p>
+        <button onclick="switchView('main')" class="w-full py-3.5 px-4 rounded-2xl bg-white border-2 border-[#D2ECF8] text-sm font-bold text-[#2C4966] hover:bg-[#F5FBFF] transition flex items-center justify-center gap-2.5 shadow-sm">
+          <span class="text-base">G</span>
+          <span>Googleでログイン</span>
+        </button>
+        <p class="text-[11px] text-[#8DA8BC] mt-5">※ 許可された2つのアカウントのみ利用できます</p>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // ===== 状態管理 =====
+    const CATEGORY_META = {
+      eat:   { label: 'ごはん',   emoji: '🍽', bg: 'bg-[#E6F6FD]', text: 'text-[#2F7BA3]' },
+      go:    { label: 'おでかけ', emoji: '🎡', bg: 'bg-[#E9F5FF]', text: 'text-[#3E76A8]' },
+      watch: { label: '映画・動画', emoji: '🎬', bg: 'bg-[#EEF3FF]', text: 'text-[#526BA3]' },
+      buy:   { label: '欲しいもの', emoji: '🛍', bg: 'bg-[#F0F7FA]', text: 'text-[#457285]' }
+    };
+
+    let selectedAddCategory = 'eat';
+    let selectedRouletteFilter = 'all';
+    let isSpinning = false;
+
+    let countdownData = {
+      title: '次のデート',
+      date: '2027-01-14',
+      memo: '今度は水族館に行って、帰りにパフェ食べようね🍨'
+    };
+
+    let items = [
+      { id: 1, title: '駅前のチーズ焼肉', category: 'eat', done: false },
+      { id: 2, title: '水族館でペンギン見る', category: 'go', done: false },
+      { id: 3, title: 'おそろいのマグカップ', category: 'buy', done: false },
+      { id: 4, title: '気になってたアニメ映画', category: 'watch', done: false },
+      { id: 5, title: '夜カフェでパンケーキ', category: 'eat', done: false },
+      { id: 6, title: 'イルミネーション散歩', category: 'go', done: true }
+    ];
+
+    // ===== ビュー切替 =====
+    function switchView(view) {
+      ['main', 'lock', 'login'].forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle('hidden', v !== view);
+        const btn = document.getElementById(`view${v.charAt(0).toUpperCase() + v.slice(1)}Btn`);
+        if (v === view) {
+          btn.className = 'px-3 py-1 rounded-full text-xs font-bold bg-white text-[#2C4966] shadow-sm transition';
+        } else {
+          btn.className = 'px-3 py-1 rounded-full text-xs font-bold text-[#6B8AA6] transition';
+        }
+      });
+    }
+
+    // ===== カウントダウン =====
+    function renderCountdown() {
+      document.getElementById('countdownTitleDisplay').textContent = countdownData.title;
+      document.getElementById('memoDisplay').textContent = countdownData.memo;
+
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const target = new Date(countdownData.date + 'T00:00:00');
+      const diffDays = Math.ceil((target - today) / (1000 * 60 * 60 * 24));
+      document.getElementById('daysRemaining').textContent = diffDays >= 0 ? diffDays : 0;
+
+      const y = target.getFullYear();
+      const m = target.getMonth() + 1;
+      const d = target.getDate();
+      document.getElementById('targetDateDisplay').textContent = `${y}年${m}月${d}日`;
+    }
+
+    function toggleEditCountdown() {
+      const viewMode = document.getElementById('countdownViewMode');
+      const editMode = document.getElementById('countdownEditMode');
+      const isEditing = !editMode.classList.contains('hidden');
+
+      if (!isEditing) {
+        document.getElementById('editTitleInput').value = countdownData.title;
+        document.getElementById('editDateInput').value = countdownData.date;
+        document.getElementById('editMemoInput').value = countdownData.memo;
+      }
+      viewMode.classList.toggle('hidden', !isEditing);
+      editMode.classList.toggle('hidden', isEditing);
+    }
+
+    function saveCountdown() {
+      countdownData.title = document.getElementById('editTitleInput').value.trim() || '次のイベント';
+      countdownData.date = document.getElementById('editDateInput').value || countdownData.date;
+      countdownData.memo = document.getElementById('editMemoInput').value.trim() || '';
+      renderCountdown();
+      toggleEditCountdown();
+    }
+
+    // ===== リスト =====
+    function selectAddCategory(cat) {
+      selectedAddCategory = cat;
+      document.querySelectorAll('#addCategoryPills .cat-pill').forEach(btn => {
+        if (btn.dataset.cat === cat) {
+          btn.className = 'cat-pill px-3 py-1 rounded-full text-xs font-bold bg-[#7CC9E8] text-white transition shrink-0';
+        } else {
+          btn.className = 'cat-pill px-3 py-1 rounded-full text-xs font-bold bg-[#EAF6FF] text-[#5A85A8] transition shrink-0';
+        }
+      });
+    }
+
+    function addItem(e) {
+      e.preventDefault();
+      const input = document.getElementById('newItemTitle');
+      const title = input.value.trim();
+      if (!title) return;
+      items.unshift({
+        id: Date.now(),
+        title,
+        category: selectedAddCategory,
+        done: false
+      });
+      input.value = '';
+      renderList();
+    }
+
+    function toggleItem(id) {
+      items = items.map(item => item.id === id ? { ...item, done: !item.done } : item);
+      renderList();
+    }
+
+    function deleteItem(id) {
+      items = items.filter(item => item.id !== id);
+      renderList();
+    }
+
+    function renderList() {
+      const listEl = document.getElementById('wishList');
+      const sorted = [...items].sort((a, b) => Number(a.done) - Number(b.done));
+      const remaining = items.filter(i => !i.done).length;
+      document.getElementById('itemCountBadge').textContent = `残り ${remaining} 件`;
+
+      if (sorted.length === 0) {
+        listEl.innerHTML = `<li class="text-center text-xs font-medium text-[#8DA8BC] py-6">まだアイテムがないよ。追加してみてね ❄️</li>`;
+        return;
+      }
+
+      listEl.innerHTML = sorted.map(item => {
+        const meta = CATEGORY_META[item.category];
+        return `
+          <li class="flex items-center gap-3 p-3 rounded-2xl border transition ${
+            item.done
+              ? 'bg-[#F6FAFD] border-[#E6F1F7] opacity-60'
+              : 'bg-white border-[#DDF0FA] shadow-sm'
+          }">
+            <button onclick="toggleItem(${item.id})" class="w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
+              item.done
+                ? 'bg-[#7CC9E8] border-[#7CC9E8] text-white'
+                : 'border-[#B8E3F5] hover:border-[#7CC9E8]'
+            }">
+              ${item.done ? '<span class="text-xs font-bold">✓</span>' : ''}
+            </button>
+            <div class="flex-1 min-w-0">
+              <p class="text-sm font-bold truncate ${item.done ? 'line-through text-[#7B97AC]' : 'text-[#2C4966]'}">${escapeHtml(item.title)}</p>
+              <span class="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full mt-0.5 ${meta.bg} ${meta.text}">
+                ${meta.emoji} ${meta.label}
+              </span>
+            </div>
+            <button onclick="deleteItem(${item.id})" class="text-[#9DB6C8] hover:text-[#E57B91] p-1.5 rounded-xl transition text-xs font-bold" title="削除">
+              ✕
+            </button>
+          </li>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // ===== ルーレット =====
+    function selectRouletteFilter(filter) {
+      selectedRouletteFilter = filter;
+      document.querySelectorAll('#rouletteFilterPills .filter-pill').forEach(btn => {
+        if (btn.dataset.filter === filter) {
+          btn.className = 'filter-pill px-3 py-1 rounded-full text-xs font-bold bg-[#2C4966] text-white transition shrink-0';
+        } else {
+          btn.className = 'filter-pill px-3 py-1 rounded-full text-xs font-bold bg-[#EAF6FF] text-[#5A85A8] transition shrink-0';
+        }
+      });
+    }
+
+    function spinRoulette() {
+      if (isSpinning) return;
+      const candidates = items.filter(i => !i.done && (selectedRouletteFilter === 'all' || i.category === selectedRouletteFilter));
+      const resultEl = document.getElementById('rouletteResult');
+      const subEl = document.getElementById('rouletteSub');
+
+      if (candidates.length === 0) {
+        subEl.textContent = 'おっと！';
+        resultEl.textContent = '該当する未完了アイテムがないよ';
+        return;
+      }
+
+      isSpinning = true;
+      subEl.textContent = '抽選中...';
+      let count = 0;
+      const interval = setInterval(() => {
+        const temp = candidates[Math.floor(Math.random() * candidates.length)];
+        resultEl.classList.remove('pop-in');
+        resultEl.textContent = `${CATEGORY_META[temp.category].emoji} ${temp.title}`;
+        count++;
+        if (count >= 12) {
+          clearInterval(interval);
+          const winner = candidates[Math.floor(Math.random() * candidates.length)];
+          subEl.textContent = '🎉 けってい！';
+          resultEl.textContent = `${CATEGORY_META[winner.category].emoji} ${winner.title}`;
+          resultEl.classList.add('pop-in');
+          isSpinning = false;
+        }
+      }, 70);
+    }
+
+    // 初期描画
+    renderCountdown();
+    renderList();
+  </script>
+</body>
+</html>

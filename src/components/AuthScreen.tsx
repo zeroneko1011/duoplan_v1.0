@@ -95,7 +95,7 @@ export function AuthScreen({
           <div>
             <CrystalBadge />
             <h1 className="text-2xl font-extrabold text-[#2C4966] mb-1">
-              Futari Board
+              DuoPlan
             </h1>
             <p className="text-xs font-medium text-[#6B8AA6] mb-7">
               ふたりだけの招待制ボード ❄️

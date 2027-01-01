@@ -78,7 +78,7 @@ export function App() {
             </div>
             <div className="min-w-0">
               <h1 className="text-xl font-extrabold tracking-tight text-[#2C4966] leading-tight">
-                Futari Board
+                DuoPlan
               </h1>
               <p className="text-[11px] font-medium text-[#6B8AA6] truncate">
                 ふたりだけのちいさなボード ❄️

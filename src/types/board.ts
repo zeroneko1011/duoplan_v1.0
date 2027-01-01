@@ -7,6 +7,84 @@ export type AppConfig = {
   updatedAt: number;
 };
 
+export type BoardEvent = {
+  id: string;
+  title: string;
+  date: string; // "YYYY-MM-DD"
+  memo: string;
+  emoji: string;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export const EVENT_EMOJI_OPTIONS = [
+  '📅',
+  '💕',
+  '🎂',
+  '✈️',
+  '🍽️',
+  '🎬',
+  '🎡',
+  '❄️',
+] as const;
+
+export type AvatarBgKey = 'ice' | 'mint' | 'lavender' | 'peach' | 'lemon';
+
+export type AvatarBgOption = {
+  key: AvatarBgKey;
+  label: string;
+  bgClass: string;
+};
+
+export const AVATAR_BG_OPTIONS: AvatarBgOption[] = [
+  { key: 'ice', label: 'アイスブルー', bgClass: 'bg-[#D6F0FC]' },
+  { key: 'mint', label: 'ミント', bgClass: 'bg-[#D7F5EC]' },
+  { key: 'lavender', label: 'ラベンダー', bgClass: 'bg-[#E9E4FC]' },
+  { key: 'peach', label: 'ピーチ', bgClass: 'bg-[#FCE4EC]' },
+  { key: 'lemon', label: 'レモン', bgClass: 'bg-[#FDF4D7]' },
+];
+
+export const AVATAR_BG_MAP: Record<AvatarBgKey, string> = {
+  ice: 'bg-[#D6F0FC]',
+  mint: 'bg-[#D7F5EC]',
+  lavender: 'bg-[#E9E4FC]',
+  peach: 'bg-[#FCE4EC]',
+  lemon: 'bg-[#FDF4D7]',
+};
+
+export const AVATAR_EMOJI_OPTIONS = [
+  '❄️',
+  '🦊',
+  '🐱',
+  '🐶',
+  '🐰',
+  '🐻',
+  '🐧',
+  '🌸',
+  '🫧',
+  '⭐',
+] as const;
+
+export const STATUS_PRESETS = [
+  'お仕事中💻',
+  'おつかれさま☕',
+  'おなかすいた🍽️',
+  'ひま〜🫧',
+  'ねむい💤',
+  'るんるん🎵',
+] as const;
+
+export type UserProfile = {
+  uid: string;
+  displayName: string;
+  statusMessage: string;
+  avatarType: 'emoji' | 'image';
+  avatarEmoji: string;
+  avatarBg: AvatarBgKey;
+  avatarImage: string;
+  updatedAt: number;
+};
+
 export type WishItem = {
   id: string;
   title: string;

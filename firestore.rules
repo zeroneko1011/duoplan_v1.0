@@ -15,5 +15,14 @@ service cloud.firestore {
     match /items/{itemId} {
       allow read, write: if isAllowedUser();
     }
+
+    match /events/{eventId} {
+      allow read, write: if isAllowedUser();
+    }
+
+    match /profiles/{profileUid} {
+      allow read: if isAllowedUser();
+      allow write: if isAllowedUser() && request.auth.uid == profileUid;
+    }
   }
 }

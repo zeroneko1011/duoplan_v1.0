@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
 import { LockScreen } from './components/LockScreen';
+import { ProfileSection } from './components/ProfileSection';
 import { CountdownSection } from './components/CountdownSection';
 import { WishListSection } from './components/WishListSection';
 import { RouletteSection } from './components/RouletteSection';
@@ -48,15 +49,20 @@ export function App() {
   const canSync = isFirebaseConfigured && !authLoading && isAllowed;
 
   const {
-    config,
+    events,
     items,
+    myProfile,
+    partnerProfile,
     loading: boardLoading,
     error: boardError,
-    updateConfig,
+    addEvent,
+    updateEvent,
+    deleteEvent,
+    saveMyProfile,
     addItem,
     toggleItem,
     deleteItem,
-  } = useFirestoreBoard(canSync);
+  } = useFirestoreBoard(canSync, user);
 
   const handleToggleLockSetting = () => {
     if (!user) return;
@@ -254,8 +260,21 @@ export function App() {
           </div>
         )}
 
-        {/* セクション1: 記念日＆イベントカウントダウン */}
-        <CountdownSection config={config} onSave={updateConfig} />
+        {/* ふたりのプロフィール＆ステータス */}
+        <ProfileSection
+          myProfile={myProfile}
+          partnerProfile={partnerProfile}
+          googlePhotoUrl={user.photoURL ?? ''}
+          onSave={saveMyProfile}
+        />
+
+        {/* セクション1: ふたりの予定（複数カウントダウン） */}
+        <CountdownSection
+          events={events}
+          onAdd={addEvent}
+          onUpdate={updateEvent}
+          onDelete={deleteEvent}
+        />
 
         {/* セクション2: ふたりの「やりたいこと・欲しいもの」リスト */}
         <WishListSection

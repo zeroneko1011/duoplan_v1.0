@@ -541,6 +541,32 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
     };
   }, [enabled]);
 
+  const autoProfileInitRef = useRef<string | null>(null);
+
+  // 初回ログイン時に自分のプロフィールが Firestore に未登録なら自動登録
+  useEffect(() => {
+    if (!enabled || !db || !profilesLoaded || !currentUser) return;
+    const exists = profiles.some((p) => p.uid === currentUser.uid);
+    if (exists) {
+      autoProfileInitRef.current = currentUser.uid;
+      return;
+    }
+    if (autoProfileInitRef.current === currentUser.uid) return;
+    autoProfileInitRef.current = currentUser.uid;
+
+    const initial = createFallbackProfile(currentUser);
+    void setDoc(
+      doc(db, 'profiles', currentUser.uid),
+      {
+        ...initial,
+        updatedAt: Date.now(),
+      },
+      { merge: true }
+    ).catch(() => {
+      // 権限エラー等の場合は手動保存に委ねる
+    });
+  }, [enabled, profilesLoaded, profiles, currentUser]);
+
   const myProfile = useMemo(() => {
     if (!currentUser) return createFallbackProfile(null);
     const stored = profiles.find((p) => p.uid === currentUser.uid);

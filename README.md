@@ -71,6 +71,7 @@
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | `123456789012` |
 | `VITE_FIREBASE_APP_ID` | `1:123456789012:web:xxxxxx` |
 | `VITE_ALLOWED_UIDS` | `UID_1,UID_2`（2人のUIDをカンマ区切り） |
+| `GEMINI_API_KEY` | Google AI Studio で取得した Gemini API キー（サーバー側専用・任意） |
 
 入力後、**Deploy** をクリックして完了するまで待ちます。デプロイ完了後に発行された URL（例: `https://duoplan-xxxx.vercel.app`）を控えます。
 

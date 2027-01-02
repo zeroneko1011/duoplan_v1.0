@@ -18,6 +18,11 @@ import { AuthScreen } from './components/AuthScreen';
 import { LockScreen } from './components/LockScreen';
 import { BottomTabBar } from './components/BottomTabBar';
 import { BoardSkeleton } from './components/BoardSkeleton';
+import {
+  GeminiSheet,
+  GeminiSparkIcon,
+  type GeminiMessage,
+} from './components/GeminiSheet';
 import { ProfileSection } from './components/ProfileSection';
 import { AnniversaryCard } from './components/AnniversaryCard';
 import { PillHomeCard } from './components/PillHomeCard';
@@ -53,6 +58,8 @@ function formatJapaneseDate(dateStr: string): string {
 export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [showLockPanel, setShowLockPanel] = useState(false);
+  const [showGemini, setShowGemini] = useState(false);
+  const [geminiMessages, setGeminiMessages] = useState<GeminiMessage[]>([]);
 
   const {
     user,
@@ -127,6 +134,51 @@ export function App() {
     () => items.filter((item) => !item.done).length,
     [items]
   );
+
+  const geminiBoardContext = useMemo(() => {
+    const today = new Date();
+    const todayLabel = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const lines: string[] = [`今日の日付: ${todayLabel}`];
+
+    if (anniversary?.date) {
+      lines.push(`記念日（${anniversary.label}）: ${anniversary.date}`);
+    }
+
+    const upcoming = events
+      .filter((ev) => {
+        const d = getDaysDiff(ev.date);
+        return d === null || d >= 0;
+      })
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(0, 6);
+    if (upcoming.length > 0) {
+      lines.push(
+        `これからの予定:\n${upcoming
+          .map((e) => `- ${e.date} ${e.title}${e.memo ? `（${e.memo}）` : ''}`)
+          .join('\n')}`
+      );
+    }
+
+    const openItems = items.filter((i) => !i.done).slice(0, 25);
+    if (openItems.length > 0) {
+      lines.push(
+        `未完了のやりたいこと・欲しいものリスト:\n${openItems
+          .map((i) => `- [${i.category}/優先度:${i.priority}] ${i.title}`)
+          .join('\n')}`
+      );
+    }
+
+    if (notes.length > 0) {
+      lines.push(
+        `共有ノートタイトル:\n${notes
+          .slice(0, 10)
+          .map((n) => `- ${n.title}`)
+          .join('\n')}`
+      );
+    }
+
+    return lines.join('\n\n');
+  }, [anniversary, events, items, notes]);
 
   const handleTabChange = (nextTab: TabKey) => {
     setActiveTab(nextTab);
@@ -206,6 +258,16 @@ export function App() {
           </button>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setShowGemini(true)}
+              title="Gemini に相談"
+              aria-label="Gemini に相談"
+              className="liquid-pill p-2 rounded-full cursor-pointer"
+            >
+              <GeminiSparkIcon className="w-3.5 h-3.5" />
+            </button>
+
             <span
               className={`liquid-pill px-2.5 py-1.5 rounded-full text-[11px] font-medium flex items-center gap-1.5 ${
                 isSaving ? 'text-[#2B7894] ring-1 ring-[#4AA3C2]/35' : 'text-[#5C7A8C]'
@@ -581,6 +643,17 @@ export function App() {
 
       {isMainAppVisible && (
         <BottomTabBar activeTab={activeTab} onChange={handleTabChange} />
+      )}
+
+      {isMainAppVisible && user && (
+        <GeminiSheet
+          open={showGemini}
+          user={user}
+          boardContext={geminiBoardContext}
+          messages={geminiMessages}
+          onMessagesChange={setGeminiMessages}
+          onClose={() => setShowGemini(false)}
+        />
       )}
     </div>
   );

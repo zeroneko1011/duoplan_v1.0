@@ -106,8 +106,8 @@ function MemoryForm({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="min-w-0">
           <label className="block text-[11px] font-medium text-[#5C7A8C] mb-1">
             日付
           </label>
@@ -116,10 +116,10 @@ function MemoryForm({
             required
             value={date}
             onChange={(e) => setDate(e.target.value)}
-            className="liquid-input w-full px-3 py-2 rounded-2xl text-xs"
+            className="liquid-input w-full max-w-full min-w-0 px-3 py-2 rounded-2xl text-xs"
           />
         </div>
-        <div>
+        <div className="min-w-0">
           <label className="block text-[11px] font-medium text-[#5C7A8C] mb-1">
             場所（任意）
           </label>
@@ -129,7 +129,7 @@ function MemoryForm({
             value={place}
             onChange={(e) => setPlace(e.target.value)}
             placeholder="場所を入力"
-            className="liquid-input w-full px-3 py-2 rounded-2xl text-xs"
+            className="liquid-input w-full min-w-0 px-3 py-2 rounded-2xl text-xs"
           />
         </div>
       </div>

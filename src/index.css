@@ -25,6 +25,18 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  /* iOS Safari の date input が親コンテナ幅からはみ出すのを防止 */
+  input[type="date"] {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 2.5rem;
+    box-sizing: border-box;
+    -webkit-appearance: none;
+    appearance: none;
+  }
 }
 
 /* iPhone ダイナミックアイランド・ノッチ・フローティングタブバー回避用セーフエリア余白 */

@@ -218,7 +218,7 @@ export function PillPeriodSection({
       {showSettings && (
         <form
           onSubmit={handleSaveConfig}
-          className="liquid-surface-rose rounded-2xl p-4 space-y-3.5"
+          className="liquid-surface-rose rounded-2xl p-4 space-y-3.5 overflow-hidden"
         >
           <div>
             <span className="block text-[11px] font-medium text-[#8F5368] mb-1.5">
@@ -242,7 +242,7 @@ export function PillPeriodSection({
             </div>
           </div>
 
-          <div>
+          <div className="min-w-0">
             <label className="block text-[11px] font-medium text-[#8F5368] mb-1">
               シート開始日（1錠目を飲んだ日）
             </label>
@@ -251,13 +251,13 @@ export function PillPeriodSection({
               required
               value={sheetStartDate}
               onChange={(e) => setSheetStartDate(e.target.value)}
-              className="liquid-input-rose w-full px-3.5 py-2 rounded-2xl text-sm"
+              className="liquid-input-rose w-full max-w-full min-w-0 px-3.5 py-2 rounded-2xl text-sm"
             />
           </div>
 
           {pillType === 'custom' && (
             <div className="grid grid-cols-3 gap-2">
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10.5px] font-medium text-[#8F5368] mb-1">
                   実薬（日）
                 </label>
@@ -267,10 +267,10 @@ export function PillPeriodSection({
                   max={84}
                   value={activeDays}
                   onChange={(e) => setActiveDays(Number(e.target.value))}
-                  className="liquid-input-rose w-full px-3 py-2 rounded-xl text-xs tabular-nums"
+                  className="liquid-input-rose w-full min-w-0 px-3 py-2 rounded-xl text-xs tabular-nums"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10.5px] font-medium text-[#8F5368] mb-1">
                   休薬/偽薬
                 </label>
@@ -280,17 +280,17 @@ export function PillPeriodSection({
                   max={14}
                   value={breakDays}
                   onChange={(e) => setBreakDays(Number(e.target.value))}
-                  className="liquid-input-rose w-full px-3 py-2 rounded-xl text-xs tabular-nums"
+                  className="liquid-input-rose w-full min-w-0 px-3 py-2 rounded-xl text-xs tabular-nums"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10.5px] font-medium text-[#8F5368] mb-1">
                   休薬中
                 </label>
                 <button
                   type="button"
                   onClick={() => setIsPlacebo((prev) => !prev)}
-                  className="liquid-input-rose w-full px-2 py-2 rounded-xl text-xs font-medium cursor-pointer"
+                  className="liquid-input-rose w-full min-w-0 px-2 py-2 rounded-xl text-xs font-medium cursor-pointer"
                 >
                   {isPlacebo ? '偽薬あり' : '休薬のみ'}
                 </button>
@@ -299,9 +299,9 @@ export function PillPeriodSection({
           )}
 
           <div className="grid grid-cols-2 gap-2.5">
-            <div>
+            <div className="min-w-0">
               <label className="block text-[10.5px] font-medium text-[#8F5368] mb-1">
-                休薬開始から生理までの目安（日）
+                休薬開始〜生理目安（日）
               </label>
               <input
                 type="number"
@@ -309,10 +309,10 @@ export function PillPeriodSection({
                 max={7}
                 value={periodOffsetDays}
                 onChange={(e) => setPeriodOffsetDays(Number(e.target.value))}
-                className="liquid-input-rose w-full px-3 py-2 rounded-xl text-xs tabular-nums"
+                className="liquid-input-rose w-full min-w-0 px-3 py-2 rounded-xl text-xs tabular-nums"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="block text-[10.5px] font-medium text-[#8F5368] mb-1">
                 生理予定期間（日）
               </label>
@@ -322,7 +322,7 @@ export function PillPeriodSection({
                 max={12}
                 value={periodDurationDays}
                 onChange={(e) => setPeriodDurationDays(Number(e.target.value))}
-                className="liquid-input-rose w-full px-3 py-2 rounded-xl text-xs tabular-nums"
+                className="liquid-input-rose w-full min-w-0 px-3 py-2 rounded-xl text-xs tabular-nums"
               />
             </div>
           </div>
@@ -521,10 +521,10 @@ export function PillPeriodSection({
         {showPeriodForm && (
           <form
             onSubmit={handleSavePeriod}
-            className="liquid-surface-rose rounded-2xl p-3.5 space-y-3"
+            className="liquid-surface-rose rounded-2xl p-3.5 space-y-3 overflow-hidden"
           >
-            <div className="grid grid-cols-2 gap-2">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="min-w-0">
                 <label className="block text-[10.5px] font-medium text-[#8F5368] mb-1">
                   開始日
                 </label>
@@ -533,10 +533,10 @@ export function PillPeriodSection({
                   required
                   value={pStartDate}
                   onChange={(e) => setPStartDate(e.target.value)}
-                  className="liquid-input-rose w-full px-3 py-2 rounded-xl text-xs"
+                  className="liquid-input-rose w-full max-w-full min-w-0 px-3 py-2 rounded-xl text-xs"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label className="block text-[10.5px] font-medium text-[#8F5368] mb-1">
                   終了日（任意）
                 </label>
@@ -545,7 +545,7 @@ export function PillPeriodSection({
                   min={pStartDate}
                   value={pEndDate}
                   onChange={(e) => setPEndDate(e.target.value)}
-                  className="liquid-input-rose w-full px-3 py-2 rounded-xl text-xs"
+                  className="liquid-input-rose w-full max-w-full min-w-0 px-3 py-2 rounded-xl text-xs"
                 />
               </div>
             </div>

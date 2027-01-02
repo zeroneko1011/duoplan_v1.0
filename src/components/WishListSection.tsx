@@ -6,7 +6,6 @@ import {
   ListChecks,
   Plus,
   Search,
-  X,
 } from 'lucide-react';
 import {
   CATEGORY_LIST,
@@ -18,6 +17,7 @@ import {
   type WishItem,
 } from '../types/board';
 import { CategoryIcon } from './BoardIcons';
+import { GlassCloseButton, GlassDeleteButton } from './GlassActionButtons';
 
 type WishListSectionProps = {
   items: WishItem[];
@@ -269,15 +269,11 @@ export function WishListSection({
           </div>
         </button>
 
-        <button
-          type="button"
-          onClick={() => onDelete(item.id)}
-          aria-label={`${item.title}を削除`}
-          title="削除"
-          className="text-[#8AA5B6] hover:text-rose-600 p-1.5 rounded-xl hover:bg-rose-50/70 transition cursor-pointer shrink-0"
-        >
-          <X className="w-3.5 h-3.5" strokeWidth={1.75} />
-        </button>
+        <GlassDeleteButton
+          size="sm"
+          onDelete={() => onDelete(item.id)}
+          ariaLabel={`${item.title}を削除`}
+        />
       </li>
     );
   };
@@ -307,7 +303,7 @@ export function WishListSection({
       </div>
 
       {/* 検索バー */}
-      <div className="relative">
+      <div className="relative flex items-center">
         <Search
           className="w-3.5 h-3.5 text-[#7D99AA] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
           strokeWidth={1.75}
@@ -317,8 +313,19 @@ export function WishListSection({
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="キーワードで検索"
-          className="liquid-input w-full pl-9 pr-3.5 py-2 rounded-2xl text-xs"
+          className={`liquid-input w-full pl-9 py-2 rounded-2xl text-xs ${
+            searchQuery ? 'pr-12' : 'pr-3.5'
+          }`}
         />
+        {searchQuery && (
+          <GlassCloseButton
+            size="sm"
+            onClick={() => setSearchQuery('')}
+            ariaLabel="検索をクリア"
+            title="クリア"
+            className="absolute right-1.5"
+          />
+        )}
       </div>
 
       {/* 表示絞り込み Segmented Control */}

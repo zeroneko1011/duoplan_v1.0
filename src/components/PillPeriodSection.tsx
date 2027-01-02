@@ -15,7 +15,6 @@ import {
   Pill,
   Plus,
   Settings2,
-  Trash2,
 } from 'lucide-react';
 import {
   CARE_REQUEST_META,
@@ -51,6 +50,7 @@ import {
   resolveTrackingMode,
 } from '../lib/pillCalc';
 import { DailyHealthEditor } from './DailyHealthEditor';
+import { GlassDeleteButton } from './GlassActionButtons';
 import { PillMissedGuideModal } from './PillMissedGuideModal';
 
 type PillPeriodSectionProps = {
@@ -1326,15 +1326,11 @@ export function PillPeriodSection({
                   >
                     <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void onDeletePeriodRecord(rec.id)}
-                    title="削除"
-                    aria-label="生理記録を削除"
-                    className="p-1.5 rounded-lg text-[#9E6E7F] hover:text-rose-600 hover:bg-rose-50/70 transition cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  </button>
+                  <GlassDeleteButton
+                    size="sm"
+                    onDelete={() => onDeletePeriodRecord(rec.id)}
+                    ariaLabel="生理記録を削除"
+                  />
                 </div>
               </li>
             ))}

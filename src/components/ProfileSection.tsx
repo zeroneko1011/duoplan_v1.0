@@ -8,7 +8,6 @@ import {
   Sparkles,
   ThumbsUp,
   UserRound,
-  X,
 } from 'lucide-react';
 import { resizeImageToDataUrl } from '../lib/imageResize';
 import {
@@ -28,6 +27,7 @@ import {
   AvatarSymbolIcon,
   normalizeAvatarSymbolKey,
 } from './BoardIcons';
+import { GlassCloseButton } from './GlassActionButtons';
 
 type ProfileSectionProps = {
   myProfile: UserProfile;
@@ -436,16 +436,14 @@ export function ProfileSection({
           <div className="pt-2.5 border-t border-white/60">
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {isCustomStatusActive && (
-                <button
-                  type="button"
+                <GlassCloseButton
+                  size="sm"
+                  label="解除"
                   disabled={updatingStatus}
                   onClick={() => void handleClearStatus()}
-                  aria-label="ステータスを解除"
-                  className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/75 border border-white/90 text-[11px] font-medium text-[#5C7A8C] hover:text-[#1E3A4C] transition cursor-pointer disabled:opacity-50"
-                >
-                  <X className="w-3 h-3" strokeWidth={1.75} />
-                  <span>解除</span>
-                </button>
+                  ariaLabel="ステータスを解除"
+                  title="ステータスを解除"
+                />
               )}
               {STATUS_PRESETS.map((preset) => {
                 const active = myProfile.statusMessage === preset;
@@ -475,13 +473,11 @@ export function ProfileSection({
             <h2 className="text-[14px] font-semibold text-[#1E3A4C]">
               プロフィール編集
             </h2>
-            <button
-              type="button"
+            <GlassCloseButton
+              size="sm"
               onClick={() => setIsEditing(false)}
-              className="text-xs font-medium text-[#5C7A8C] hover:text-[#1E3A4C] px-2 py-1 rounded-full hover:bg-white/60 transition cursor-pointer"
-            >
-              閉じる
-            </button>
+              ariaLabel="プロフィール編集を閉じる"
+            />
           </div>
 
           {/* プレビュー */}

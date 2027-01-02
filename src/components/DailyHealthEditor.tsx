@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Activity, HeartHandshake, X } from 'lucide-react';
+import { Activity, HeartHandshake } from 'lucide-react';
 import {
   CARE_REQUEST_LIST,
   HEALTH_SYMPTOM_LIST,
@@ -10,6 +10,7 @@ import {
   type PeriodCondition,
 } from '../types/board';
 import type { DailyHealthLogInput } from '../hooks/useFirestoreBoard';
+import { GlassCloseButton } from './GlassActionButtons';
 
 type DailyHealthEditorProps = {
   dateStr: string;
@@ -103,14 +104,11 @@ export function DailyHealthEditor({
           <span>{heading}</span>
         </span>
         {onClose && (
-          <button
-            type="button"
+          <GlassCloseButton
+            size="sm"
             onClick={onClose}
-            aria-label="閉じる"
-            className="p-1 rounded-full text-[#9E6E7F] hover:text-[#1E3A4C] hover:bg-white/60 transition cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" strokeWidth={1.75} />
-          </button>
+            ariaLabel="閉じる"
+          />
         )}
       </div>
 

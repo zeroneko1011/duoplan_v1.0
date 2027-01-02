@@ -5,12 +5,12 @@ import {
   MessageSquare,
   Pencil,
   Plus,
-  Trash2,
 } from 'lucide-react';
 import { EVENT_ICON_OPTIONS, type BoardEvent } from '../types/board';
 import type { EventInput } from '../hooks/useFirestoreBoard';
 import { downloadEventIcs, downloadEventsIcs } from '../lib/icsExport';
 import { EventIcon, normalizeEventIconKey } from './BoardIcons';
+import { GlassDeleteButton } from './GlassActionButtons';
 
 type CountdownSectionProps = {
   events: BoardEvent[];
@@ -332,15 +332,11 @@ export function CountdownSection({
             >
               <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
             </button>
-            <button
-              type="button"
-              onClick={() => void onDelete(event.id)}
-              title="削除"
-              aria-label={`${event.title}を削除`}
-              className="p-1.5 rounded-lg text-[#7D99AA] hover:text-rose-600 hover:bg-rose-50/70 transition cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-            </button>
+            <GlassDeleteButton
+              size="sm"
+              onDelete={() => onDelete(event.id)}
+              ariaLabel={`${event.title}を削除`}
+            />
           </div>
         </div>
       </li>
@@ -507,15 +503,11 @@ export function CountdownSection({
                   >
                     <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => void onDelete(primaryEvent.event.id)}
-                    title="削除"
-                    aria-label={`${primaryEvent.event.title}を削除`}
-                    className="p-1.5 rounded-full text-[#7D99AA] hover:text-rose-600 hover:bg-rose-50/75 transition cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  </button>
+                  <GlassDeleteButton
+                    size="md"
+                    onDelete={() => onDelete(primaryEvent.event.id)}
+                    ariaLabel={`${primaryEvent.event.title}を削除`}
+                  />
                 </div>
               </div>
 

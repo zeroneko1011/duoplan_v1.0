@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Clock, HelpCircle, X } from 'lucide-react';
+import { AlertCircle, Clock, HelpCircle } from 'lucide-react';
 import type { PillGuideCategory } from '../types/board';
+import { GlassCloseButton } from './GlassActionButtons';
 
 type PillMissedGuideModalProps = {
   open: boolean;
@@ -79,14 +80,11 @@ export function PillMissedGuideModal({
             )}
           </div>
 
-          <button
-            type="button"
+          <GlassCloseButton
+            size="md"
             onClick={onClose}
-            aria-label="閉じる"
-            className="liquid-pill p-1.5 rounded-full text-[#8F5368] hover:text-[#1E3A4C] cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" strokeWidth={1.75} />
-          </button>
+            ariaLabel="閉じる"
+          />
         </div>
 
         {/* 薬カテゴリ切替 */}

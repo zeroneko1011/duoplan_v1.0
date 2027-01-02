@@ -6,12 +6,12 @@ import {
   FilePlus2,
   Loader2,
   RotateCcw,
-  X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { Category, NoteTag, Priority } from '../types/board';
 import type { EventInput, NoteInput } from '../hooks/useFirestoreBoard';
 import { GeminiSparkIcon } from './BoardIcons';
+import { GlassCloseButton } from './GlassActionButtons';
 
 export type GeminiActionResult = {
   label: string;
@@ -323,15 +323,11 @@ export function GeminiSheet({
                 <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
             )}
-            <button
-              type="button"
+            <GlassCloseButton
+              size="md"
               onClick={onClose}
-              title="閉じる"
-              aria-label="閉じる"
-              className="liquid-pill p-2 rounded-full text-[#5C7A8C] hover:text-[#1E3A4C] cursor-pointer"
-            >
-              <X className="w-4 h-4" strokeWidth={1.75} />
-            </button>
+              ariaLabel="閉じる"
+            />
           </div>
         </div>
 

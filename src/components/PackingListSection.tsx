@@ -6,9 +6,9 @@ import {
   Plus,
   RotateCcw,
   Sparkles,
-  Trash2,
 } from 'lucide-react';
 import type { PackingTemplate } from '../types/board';
+import { GlassDeleteButton } from './GlassActionButtons';
 
 type PackingListSectionProps = {
   templates: PackingTemplate[];
@@ -67,7 +67,6 @@ export function PackingListSection({
 
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameTitle, setRenameTitle] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const [newItemLabel, setNewItemLabel] = useState('');
   const [addingItem, setAddingItem] = useState(false);
@@ -121,7 +120,6 @@ export function PackingListSection({
   const handleStartRename = () => {
     if (!activeTemplate) return;
     setRenameTitle(activeTemplate.title);
-    setConfirmDelete(false);
     setIsRenaming(true);
   };
 
@@ -130,12 +128,6 @@ export function PackingListSection({
     if (!activeTemplate || !renameTitle.trim()) return;
     await onRenameTemplate(activeTemplate.id, renameTitle);
     setIsRenaming(false);
-  };
-
-  const handleDeleteTemplate = async () => {
-    if (!activeTemplate) return;
-    await onDeleteTemplate(activeTemplate.id);
-    setConfirmDelete(false);
   };
 
   const handleAddItem = async (e: FormEvent) => {
@@ -258,7 +250,6 @@ export function PackingListSection({
                 onClick={() => {
                   setSelectedId(tpl.id);
                   setIsRenaming(false);
-                  setConfirmDelete(false);
                 }}
                 className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
                   active
@@ -343,39 +334,11 @@ export function PackingListSection({
                 >
                   <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete((prev) => !prev)}
-                  title="テンプレートを削除"
-                  aria-label="テンプレートを削除"
-                  className="p-1.5 rounded-full text-[#7D99AA] hover:text-rose-600 hover:bg-rose-50/70 transition cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {confirmDelete && (
-            <div className="rounded-2xl bg-rose-50/80 border border-rose-200/80 p-3 flex items-center justify-between gap-2">
-              <span className="text-[11px] font-medium text-rose-800">
-                このテンプレートを削除しますか？
-              </span>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(false)}
-                  className="px-2.5 py-1 rounded-xl text-[11px] font-medium text-[#5C7A8C] hover:bg-white/60 cursor-pointer"
-                >
-                  取消
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleDeleteTemplate()}
-                  className="px-3 py-1 rounded-xl bg-rose-600 text-white text-[11px] font-medium hover:bg-rose-700 transition cursor-pointer"
-                >
-                  削除
-                </button>
+                <GlassDeleteButton
+                  size="sm"
+                  onDelete={() => onDeleteTemplate(activeTemplate.id)}
+                  ariaLabel="テンプレートを削除"
+                />
               </div>
             </div>
           )}
@@ -431,17 +394,13 @@ export function PackingListSection({
                     </span>
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void onDeleteItem(activeTemplate.id, item.id)
+                  <GlassDeleteButton
+                    size="sm"
+                    onDelete={() =>
+                      onDeleteItem(activeTemplate.id, item.id)
                     }
-                    title="削除"
-                    aria-label={`${item.label}を削除`}
-                    className="p-1 rounded-lg text-[#8AA5B6] hover:text-rose-600 hover:bg-rose-50/70 transition shrink-0 cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                  </button>
+                    ariaLabel={`${item.label}を削除`}
+                  />
                 </li>
               ))}
             </ul>

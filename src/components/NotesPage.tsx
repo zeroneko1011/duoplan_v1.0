@@ -7,7 +7,6 @@ import {
   Pin,
   Plus,
   Search,
-  Trash2,
   Wallet,
 } from 'lucide-react';
 import {
@@ -21,6 +20,7 @@ import {
 } from '../types/board';
 import type { ExpenseInput, NoteInput } from '../hooks/useFirestoreBoard';
 import { ExpenseSplitSection } from './ExpenseSplitSection';
+import { GlassCloseButton, GlassDeleteButton } from './GlassActionButtons';
 import { PackingListSection } from './PackingListSection';
 
 type NotesSubTab = 'notes' | 'expenses' | 'packing';
@@ -328,7 +328,7 @@ export function NotesPage({
       </div>
 
       {/* 検索バー */}
-      <div className="relative">
+      <div className="relative flex items-center">
         <Search
           className="w-3.5 h-3.5 text-[#7D99AA] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
           strokeWidth={1.75}
@@ -338,8 +338,19 @@ export function NotesPage({
           value={queryText}
           onChange={(e) => setQueryText(e.target.value)}
           placeholder="ノートを検索"
-          className="liquid-input w-full pl-9 pr-3.5 py-2 rounded-2xl text-xs"
+          className={`liquid-input w-full pl-9 py-2 rounded-2xl text-xs ${
+            queryText ? 'pr-12' : 'pr-3.5'
+          }`}
         />
+        {queryText && (
+          <GlassCloseButton
+            size="sm"
+            onClick={() => setQueryText('')}
+            ariaLabel="検索をクリア"
+            title="クリア"
+            className="absolute right-1.5"
+          />
+        )}
       </div>
 
       {/* タグ絞り込み Segmented Control */}
@@ -461,15 +472,11 @@ export function NotesPage({
                     >
                       <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => void onDelete(note.id)}
-                      title="削除"
-                      aria-label={`${note.title}を削除`}
-                      className="p-1.5 rounded-full text-[#7D99AA] hover:text-rose-600 hover:bg-rose-50/70 transition cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                    </button>
+                    <GlassDeleteButton
+                      size="sm"
+                      onDelete={() => onDelete(note.id)}
+                      ariaLabel={`${note.title}を削除`}
+                    />
                   </div>
                 </div>
 

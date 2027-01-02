@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   Plus,
   RotateCcw,
-  Trash2,
   Wallet,
 } from 'lucide-react';
 import {
@@ -17,6 +16,7 @@ import type {
   UserProfile,
 } from '../types/board';
 import type { ExpenseInput } from '../hooks/useFirestoreBoard';
+import { GlassDeleteButton } from './GlassActionButtons';
 
 type ExpenseSplitSectionProps = {
   records: ExpenseRecord[];
@@ -401,15 +401,11 @@ export function ExpenseSplitSection({
                 <span className="text-[13.5px] font-semibold text-[#1E3A4C] tabular-nums">
                   {formatYen(rec.amount)}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => void onDelete(rec.id)}
-                  title="削除"
-                  aria-label={`${rec.title}を削除`}
-                  className="p-1.5 rounded-lg text-[#7D99AA] hover:text-rose-600 hover:bg-rose-50/70 transition cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                </button>
+                <GlassDeleteButton
+                  size="sm"
+                  onDelete={() => onDelete(rec.id)}
+                  ariaLabel={`${rec.title}を削除`}
+                />
               </div>
             </li>
           ))}

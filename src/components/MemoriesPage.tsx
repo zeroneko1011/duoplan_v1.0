@@ -5,12 +5,11 @@ import {
   MapPin,
   Pencil,
   Plus,
-  Trash2,
-  X,
 } from 'lucide-react';
 import { resizePhotoToDataUrl } from '../lib/imageResize';
 import type { MemoryEntry } from '../types/board';
 import type { MemoryInput } from '../hooks/useFirestoreBoard';
+import { GlassCloseButton, GlassDeleteButton } from './GlassActionButtons';
 
 type MemoriesPageProps = {
   memories: MemoryEntry[];
@@ -164,14 +163,13 @@ function MemoryForm({
               alt="プレビュー"
               className="w-full max-h-48 object-cover"
             />
-            <button
-              type="button"
+            <GlassCloseButton
+              size="sm"
               onClick={() => setPhotoDataUrl('')}
-              aria-label="写真を外す"
-              className="absolute top-2 right-2 p-1.5 rounded-full bg-[#1E3A4C]/65 text-white hover:bg-[#1E3A4C]/85 transition cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" strokeWidth={1.75} />
-            </button>
+              ariaLabel="写真を外す"
+              title="写真を外す"
+              className="absolute top-2 right-2"
+            />
           </div>
         ) : (
           <button
@@ -343,15 +341,11 @@ export function MemoriesPage({
                         >
                           <Pencil className="w-3.5 h-3.5" strokeWidth={1.75} />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => void onDelete(entry.id)}
-                          title="削除"
-                          aria-label={`${entry.title}を削除`}
-                          className="p-1.5 rounded-full text-[#7D99AA] hover:text-rose-600 hover:bg-rose-50/70 transition cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
-                        </button>
+                        <GlassDeleteButton
+                          size="sm"
+                          onDelete={() => onDelete(entry.id)}
+                          ariaLabel={`${entry.title}を削除`}
+                        />
                       </div>
                     </div>
 
@@ -400,14 +394,11 @@ export function MemoriesPage({
                   {lightboxEntry.place ? ` · ${lightboxEntry.place}` : ''}
                 </p>
               </div>
-              <button
-                type="button"
+              <GlassCloseButton
+                size="md"
                 onClick={() => setLightboxEntry(null)}
-                aria-label="閉じる"
-                className="liquid-pill p-2 rounded-full text-[#1E3A4C] shrink-0 cursor-pointer"
-              >
-                <X className="w-4 h-4" strokeWidth={1.75} />
-              </button>
+                ariaLabel="閉じる"
+              />
             </div>
           </div>
         </div>

@@ -5,10 +5,10 @@ import {
   MapPin,
   RefreshCw,
   Sparkles,
-  X,
 } from 'lucide-react';
 import { buildMemorySpotlightPool } from '../lib/memorySpotlight';
 import type { MemoryEntry } from '../types/board';
+import { GlassCloseButton } from './GlassActionButtons';
 
 type MemorySpotlightCardProps = {
   memories: MemoryEntry[];
@@ -178,14 +178,11 @@ export function MemorySpotlightCard({
                     {entry.place ? ` · ${entry.place}` : ''}
                   </p>
                 </div>
-                <button
-                  type="button"
+                <GlassCloseButton
+                  size="md"
                   onClick={() => setLightboxOpen(false)}
-                  aria-label="閉じる"
-                  className="liquid-pill p-2 rounded-full text-[#1E3A4C] shrink-0 cursor-pointer"
-                >
-                  <X className="w-4 h-4" strokeWidth={1.75} />
-                </button>
+                  ariaLabel="閉じる"
+                />
               </div>
               {entry.note && (
                 <p className="text-xs text-[#3E5E72] leading-relaxed line-clamp-3 break-words">

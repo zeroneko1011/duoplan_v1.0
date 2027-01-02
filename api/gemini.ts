@@ -24,6 +24,27 @@ type RequestPayload = {
   context?: string;
 };
 
+type ModelInfo = {
+  name?: string;
+  supportedGenerationMethods?: string[];
+};
+
+const EXCLUDED_MODEL_PATTERNS = [
+  'embedding',
+  'tts',
+  'image',
+  'audio',
+  'veo',
+  'imagen',
+  'aqa',
+  'robotics',
+  'computer-use',
+  'native-audio',
+  'live',
+];
+
+let cachedWorkingModel: string | null = null;
+
 function getHeader(
   headers: Record<string, string | string[] | undefined>,
   name: string
@@ -54,6 +75,72 @@ async function verifyFirebaseUser(idToken: string): Promise<string | null> {
     users?: Array<{ localId?: string }>;
   };
   return data.users?.[0]?.localId ?? null;
+}
+
+function scoreModelName(id: string): number {
+  let score = 0;
+  if (id.includes('flash')) score += 100;
+  if (id.includes('lite')) score -= 10;
+  if (id.includes('preview') || id.includes('exp')) score -= 5;
+  if (id.includes('gemini-3')) score += 40;
+  else if (id.includes('gemini-2.5')) score += 30;
+  else if (id.includes('gemini-2.0')) score += 20;
+  else if (id.includes('gemini-1.5')) score += 10;
+  return score;
+}
+
+async function discoverAvailableModels(apiKey: string): Promise<string[]> {
+  try {
+    const resp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+    );
+    if (!resp.ok) return [];
+    const data = (await resp.json()) as { models?: ModelInfo[] };
+    const candidates = (data.models ?? [])
+      .filter((m) => {
+        const name = m.name ?? '';
+        const methods = m.supportedGenerationMethods ?? [];
+        if (!name.startsWith('models/gemini-')) return false;
+        if (!methods.includes('generateContent')) return false;
+        const lower = name.toLowerCase();
+        return !EXCLUDED_MODEL_PATTERNS.some((pat) => lower.includes(pat));
+      })
+      .map((m) => (m.name ?? '').replace(/^models\//, ''))
+      .filter(Boolean);
+
+    candidates.sort((a, b) => scoreModelName(b) - scoreModelName(a));
+    return candidates;
+  } catch {
+    return [];
+  }
+}
+
+async function callGeminiModel(
+  apiKey: string,
+  model: string,
+  systemInstruction: string,
+  messages: ChatMessage[]
+): Promise<Response> {
+  return fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: systemInstruction }],
+        },
+        contents: messages.map((m) => ({
+          role: m.role,
+          parts: [{ text: m.text }],
+        })),
+        generationConfig: {
+          temperature: 0.7,
+          maxOutputTokens: 1024,
+        },
+      }),
+    }
+  );
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -125,38 +212,62 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       : '',
   ].join('\n');
 
-  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
+  const initialModel =
+    process.env.GEMINI_MODEL?.trim() ||
+    cachedWorkingModel ||
+    'gemini-2.5-flash';
 
   try {
-    const geminiResp = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(geminiApiKey)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemInstruction: {
-            parts: [{ text: systemInstruction }],
-          },
-          contents: messages.map((m) => ({
-            role: m.role,
-            parts: [{ text: m.text }],
-          })),
-          generationConfig: {
-            temperature: 0.7,
-            maxOutputTokens: 1024,
-          },
-        }),
-      }
+    let usedModel = initialModel;
+    let geminiResp = await callGeminiModel(
+      geminiApiKey,
+      usedModel,
+      systemInstruction,
+      messages
     );
 
+    // 404 の場合はこの API キーで利用可能なモデル一覧を自動取得して再試行
+    if (geminiResp.status === 404) {
+      const available = await discoverAvailableModels(geminiApiKey);
+      const fallbackCandidates = available.filter((m) => m !== usedModel);
+
+      for (const candidate of fallbackCandidates.slice(0, 3)) {
+        usedModel = candidate;
+        geminiResp = await callGeminiModel(
+          geminiApiKey,
+          usedModel,
+          systemInstruction,
+          messages
+        );
+        if (geminiResp.ok || geminiResp.status !== 404) {
+          break;
+        }
+      }
+    }
+
     if (!geminiResp.ok) {
-      const errBody = await geminiResp.text();
-      console.error('[DuoPlan Gemini API Error]', geminiResp.status, errBody);
+      let detail = '';
+      try {
+        const errJson = (await geminiResp.json()) as {
+          error?: { message?: string };
+        };
+        detail = errJson.error?.message ?? '';
+      } catch {
+        detail = await geminiResp.text();
+      }
+      console.error(
+        '[DuoPlan Gemini API Error]',
+        usedModel,
+        geminiResp.status,
+        detail
+      );
       res.status(502).json({
-        error: `Gemini API からの応答取得に失敗しました（status: ${geminiResp.status}）。`,
+        error: `Gemini API からの応答取得に失敗しました（status: ${geminiResp.status} / model: ${usedModel}${detail ? ` / ${detail.slice(0, 120)}` : ''}）。`,
       });
       return;
     }
+
+    cachedWorkingModel = usedModel;
 
     const result = (await geminiResp.json()) as {
       candidates?: Array<{
@@ -179,7 +290,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return;
     }
 
-    res.status(200).json({ reply: replyText });
+    res.status(200).json({ reply: replyText, model: usedModel });
   } catch (err) {
     console.error('[DuoPlan Gemini Unexpected Error]', err);
     res.status(500).json({

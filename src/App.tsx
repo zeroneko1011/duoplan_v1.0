@@ -2,11 +2,11 @@ import { useState } from 'react';
 import {
   AlertCircle,
   Cloud,
+  Loader2,
   Lock,
   LockOpen,
   LogOut,
   ScanFace,
-  Snowflake,
 } from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
 import { LockScreen } from './components/LockScreen';
@@ -60,6 +60,7 @@ export function App() {
     deleteEvent,
     saveMyProfile,
     addItem,
+    updateItem,
     toggleItem,
     deleteItem,
   } = useFirestoreBoard(canSync, user);
@@ -111,31 +112,32 @@ export function App() {
     }
 
     return (
-      <div className="space-y-6">
+      <div className="space-y-5">
         {/* ヘッダー */}
-        <header className="flex items-center justify-between gap-2 px-1">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <header className="flex items-center justify-between gap-2 px-0.5">
+          <div className="flex items-center gap-3 min-w-0">
             <img
               src="/pwa-192x192.png"
               alt="DuoPlan"
-              className="w-10 h-10 rounded-2xl object-cover shadow-sm border border-white shrink-0"
+              className="w-9 h-9 rounded-[11px] object-cover ring-1 ring-white/80 shadow-[0_4px_12px_-4px_rgba(30,58,76,0.22)] shrink-0"
             />
-            <div className="min-w-0">
-              <h1 className="text-xl font-extrabold tracking-tight text-[#2C4966] leading-tight">
-                DuoPlan
-              </h1>
-              <p className="text-[11px] font-medium text-[#6B8AA6] truncate">
-                ふたりだけのちいさなボード ❄️
-              </p>
-            </div>
+            <h1 className="text-[19px] font-semibold tracking-[-0.02em] text-[#1E3A4C]">
+              DuoPlan
+            </h1>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="px-2.5 py-1.5 rounded-full bg-white/80 border border-[#CBEAF8] text-[11px] font-bold text-[#5A85A8] flex items-center gap-1.5 shadow-sm">
+            <span className="liquid-pill px-2.5 py-1.5 rounded-full text-[11px] font-medium text-[#5C7A8C] flex items-center gap-1.5">
               {boardLoading ? (
-                <Snowflake className="w-3.5 h-3.5 text-[#7CC9E8] animate-spin" />
+                <Loader2
+                  className="w-3.5 h-3.5 text-[#4AA3C2] animate-spin"
+                  strokeWidth={1.75}
+                />
               ) : (
-                <Cloud className="w-3.5 h-3.5 text-[#7CC9E8]" />
+                <Cloud
+                  className="w-3.5 h-3.5 text-[#4AA3C2]"
+                  strokeWidth={1.75}
+                />
               )}
               <span>{boardLoading ? '読込中' : '同期中'}</span>
             </span>
@@ -143,18 +145,18 @@ export function App() {
             <button
               type="button"
               onClick={handleTogglePanel}
-              title="Face ID / Touch ID ロック設定"
-              aria-label="Face ID / Touch ID ロック設定"
-              className={`p-2 rounded-full border transition shadow-sm cursor-pointer ${
+              title="生体認証ロック設定"
+              aria-label="生体認証ロック設定"
+              className={`liquid-pill p-2 rounded-full cursor-pointer ${
                 showLockPanel || lockEnabled
-                  ? 'bg-[#EAF6FF] border-[#7CC9E8] text-[#4C87B0]'
-                  : 'bg-white/80 border-[#CBEAF8] text-[#6B8AA6] hover:text-[#2C4966] hover:bg-white'
+                  ? 'text-[#4AA3C2] ring-1 ring-[#4AA3C2]/35'
+                  : 'text-[#5C7A8C] hover:text-[#1E3A4C]'
               }`}
             >
               {lockEnabled ? (
-                <Lock className="w-3.5 h-3.5" />
+                <Lock className="w-3.5 h-3.5" strokeWidth={1.75} />
               ) : (
-                <LockOpen className="w-3.5 h-3.5" />
+                <LockOpen className="w-3.5 h-3.5" strokeWidth={1.75} />
               )}
             </button>
 
@@ -163,28 +165,28 @@ export function App() {
               onClick={logout}
               title="ログアウト"
               aria-label="ログアウト"
-              className="p-2 rounded-full bg-white/80 border border-[#CBEAF8] text-[#6B8AA6] hover:text-[#2C4966] hover:bg-white transition shadow-sm cursor-pointer"
+              className="liquid-pill p-2 rounded-full text-[#5C7A8C] hover:text-[#1E3A4C] cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-3.5 h-3.5" strokeWidth={1.75} />
             </button>
           </div>
         </header>
 
-        {/* 生体認証ロック設定パネル（開閉式） */}
+        {/* 生体認証ロック設定パネル */}
         {showLockPanel && (
-          <section className="ice-card rounded-[24px] p-4 space-y-3">
+          <section className="liquid-glass rounded-[24px] p-4 space-y-3">
             <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span className="w-8 h-8 rounded-xl bg-[#EAF6FF] flex items-center justify-center text-[#5AA8D4] shrink-0">
-                  <ScanFace className="w-4 h-4" />
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="liquid-surface w-9 h-9 rounded-2xl flex items-center justify-center text-[#4AA3C2] shrink-0">
+                  <ScanFace className="w-4 h-4" strokeWidth={1.75} />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-[#2C4966]">
+                  <p className="text-[13px] font-semibold text-[#1E3A4C]">
                     Face ID / Touch ID ロック
                   </p>
-                  <p className="text-[11px] font-medium text-[#6B8AA6]">
+                  <p className="text-[11px] text-[#5C7A8C] mt-0.5">
                     {isLockSupported === false
-                      ? 'この端末は未対応のため自動スキップされます'
+                      ? 'この環境では未対応のため自動的にスキップされます'
                       : '起動時に生体認証でロック解除します（この端末のみ）'}
                   </p>
                 </div>
@@ -196,8 +198,8 @@ export function App() {
                 aria-checked={lockEnabled}
                 disabled={lockBusy || (isLockSupported === false && !lockEnabled)}
                 onClick={handleToggleLockSetting}
-                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
-                  lockEnabled ? 'bg-[#7CC9E8]' : 'bg-[#D3E7F2]'
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                  lockEnabled ? 'bg-[#4AA3C2]' : 'bg-[#1E3A4C]/15'
                 }`}
               >
                 <span
@@ -216,20 +218,20 @@ export function App() {
                     setShowLockPanel(false);
                     lockNow();
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EAF6FF] hover:bg-[#DCF1FC] text-[11px] font-bold text-[#4C87B0] transition cursor-pointer"
+                  className="liquid-pill inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium text-[#1E3A4C] cursor-pointer"
                 >
-                  <Lock className="w-3 h-3" />
-                  <span>今すぐロックして試す</span>
+                  <Lock className="w-3 h-3 text-[#4AA3C2]" strokeWidth={1.75} />
+                  <span>今すぐロック</span>
                 </button>
               </div>
             )}
 
             {lockFeedback && (
               <div
-                className={`rounded-2xl px-3 py-2 text-[11px] font-bold border ${
+                className={`rounded-2xl px-3.5 py-2.5 text-[11px] font-medium border ${
                   lockFeedback.type === 'error'
-                    ? 'bg-[#FFF3F6] border-[#FAD4DE] text-[#B84A66]'
-                    : 'bg-[#F2FAFF] border-[#D8EEF9] text-[#4C87B0]'
+                    ? 'bg-rose-50/80 border-rose-200/80 text-rose-800'
+                    : 'bg-white/60 border-white/80 text-[#3B6B80]'
                 }`}
               >
                 {lockFeedback.text}
@@ -240,13 +242,16 @@ export function App() {
 
         {/* Firestore エラーバナー */}
         {boardError && (
-          <div className="rounded-2xl bg-[#FFF3F6] border border-[#FAD4DE] px-4 py-3 text-xs font-bold text-[#B84A66] flex items-start gap-2 shadow-sm">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+          <div className="rounded-2xl bg-rose-50/85 backdrop-blur-xl border border-rose-200/80 px-4 py-3 text-xs font-medium text-rose-800 flex items-start gap-2.5 shadow-sm">
+            <AlertCircle
+              className="w-4 h-4 shrink-0 mt-0.5 text-rose-600"
+              strokeWidth={1.75}
+            />
             <p className="leading-relaxed">{boardError}</p>
           </div>
         )}
 
-        {/* ふたりのプロフィール＆ステータス */}
+        {/* プロフィール＆ステータス */}
         <ProfileSection
           myProfile={myProfile}
           partnerProfile={partnerProfile}
@@ -254,7 +259,7 @@ export function App() {
           onSave={saveMyProfile}
         />
 
-        {/* セクション1: ふたりの予定（複数カウントダウン） */}
+        {/* 予定カウントダウン */}
         <CountdownSection
           events={events}
           onAdd={addEvent}
@@ -262,42 +267,32 @@ export function App() {
           onDelete={deleteEvent}
         />
 
-        {/* セクション2: ふたりの「やりたいこと・欲しいもの」リスト */}
+        {/* リスト */}
         <WishListSection
           items={items}
           onAdd={addItem}
+          onUpdate={updateItem}
           onToggle={toggleItem}
           onDelete={deleteItem}
         />
 
-        {/* セクション3: 即決ルーレット */}
+        {/* ルーレット */}
         <RouletteSection items={items} />
       </div>
     );
   };
 
   return (
-    <div className="relative min-h-screen">
-      {/* 背景の装飾（雪の結晶モチーフ） */}
+    <div className="relative min-h-screen overflow-x-clip">
+      {/* Liquid Glass アンビエント・メッシュグラデーション背景 */}
       <div
         aria-hidden="true"
-        className="fixed inset-0 pointer-events-none overflow-hidden z-0 select-none"
+        className="fixed inset-0 pointer-events-none overflow-hidden z-0 bg-[#F4FBFF]"
       >
-        <div className="absolute top-12 -left-6 text-[#CBEAF8] text-7xl opacity-60 snow-float">
-          ❄
-        </div>
-        <div
-          className="absolute top-52 -right-4 text-[#B8E3F5] text-6xl opacity-50 snow-float"
-          style={{ animationDelay: '1.2s' }}
-        >
-          ✦
-        </div>
-        <div
-          className="absolute bottom-24 left-6 text-[#CBEAF8] text-5xl opacity-50 snow-float"
-          style={{ animationDelay: '2.3s' }}
-        >
-          ❄
-        </div>
+        <div className="absolute -top-24 -left-24 w-[380px] h-[380px] rounded-full bg-[#CFEBF8]/85 blur-[96px]" />
+        <div className="absolute top-[22%] -right-28 w-[340px] h-[340px] rounded-full bg-[#4AA3C2]/18 blur-[110px]" />
+        <div className="absolute top-[58%] -left-24 w-[360px] h-[360px] rounded-full bg-[#CFEBF8]/75 blur-[104px]" />
+        <div className="absolute -bottom-24 right-[-10%] w-[320px] h-[320px] rounded-full bg-[#4AA3C2]/14 blur-[100px]" />
       </div>
 
       <main className="relative z-10 max-w-md mx-auto safe-area-main">

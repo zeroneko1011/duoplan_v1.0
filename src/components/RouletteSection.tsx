@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Dices, Snowflake } from 'lucide-react';
+import { Dices, Shuffle } from 'lucide-react';
 import {
   CATEGORY_LIST,
   CATEGORY_META,
   type Category,
   type WishItem,
 } from '../types/board';
+import { CategoryIcon } from './BoardIcons';
 
 type FilterOption = 'all' | Category;
 
@@ -16,10 +17,11 @@ type RouletteSectionProps = {
 export function RouletteSection({ items }: RouletteSectionProps) {
   const [filter, setFilter] = useState<FilterOption>('all');
   const [isSpinning, setIsSpinning] = useState(false);
-  const [subText, setSubText] = useState('今日なににする？');
-  const [displayText, setDisplayText] = useState('ボタンを押して決定！ ❄️');
-  const [popKey, setPopKey] = useState(0);
-  const [hasResult, setHasResult] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<WishItem | null>(null);
+  const [statusLabel, setStatusLabel] = useState<string | null>(null);
+  const [emptyNotice, setEmptyNotice] = useState(false);
+  const [settleKey, setSettleKey] = useState(0);
+  const [hasSettled, setHasSettled] = useState(false);
   const intervalRef = useRef<number | null>(null);
 
   const candidates = useMemo(
@@ -42,15 +44,17 @@ export function RouletteSection({ items }: RouletteSectionProps) {
     if (isSpinning) return;
 
     if (candidates.length === 0) {
-      setHasResult(false);
-      setSubText('おっと！');
-      setDisplayText('該当する未完了アイテムがないよ');
+      setSelectedItem(null);
+      setHasSettled(false);
+      setEmptyNotice(true);
+      setStatusLabel(null);
       return;
     }
 
+    setEmptyNotice(false);
     setIsSpinning(true);
-    setHasResult(false);
-    setSubText('抽選中...');
+    setHasSettled(false);
+    setStatusLabel('抽選中');
 
     let count = 0;
     let lastIndex = -1;
@@ -61,8 +65,7 @@ export function RouletteSection({ items }: RouletteSectionProps) {
         idx = (idx + 1) % candidates.length;
       }
       lastIndex = idx;
-      const temp = candidates[idx];
-      setDisplayText(`${CATEGORY_META[temp.category].emoji} ${temp.title}`);
+      setSelectedItem(candidates[idx]);
       count += 1;
 
       if (count >= 12) {
@@ -71,39 +74,43 @@ export function RouletteSection({ items }: RouletteSectionProps) {
           intervalRef.current = null;
         }
         const winner = candidates[Math.floor(Math.random() * candidates.length)];
-        setSubText('🎉 けってい！');
-        setDisplayText(`${CATEGORY_META[winner.category].emoji} ${winner.title}`);
-        setHasResult(true);
-        setPopKey((k) => k + 1);
+        setSelectedItem(winner);
+        setStatusLabel('決定');
+        setHasSettled(true);
+        setSettleKey((k) => k + 1);
         setIsSpinning(false);
       }
     }, 70);
   };
 
   return (
-    <section className="ice-card rounded-[28px] p-5">
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-base font-extrabold text-[#2C4966] flex items-center gap-2">
-          <span className="w-7 h-7 rounded-xl bg-[#EAF6FF] flex items-center justify-center text-[#5AA8D4]">
-            <Dices className="w-4 h-4" />
-          </span>
-          <span>即決ルーレット</span>
-        </h2>
-        <span className="text-[11px] font-bold text-[#6B8AA6]">
-          未完了から抽選（{candidates.length}件）
+    <section className="liquid-glass rounded-[28px] p-5 space-y-4">
+      {/* ヘッダー */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Dices className="w-4 h-4 text-[#4AA3C2]" strokeWidth={1.75} />
+          <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1E3A4C]">
+            ルーレット
+          </h2>
+        </div>
+        <span className="text-[11px] font-medium text-[#5C7A8C] tabular-nums">
+          対象 {candidates.length}件
         </span>
       </div>
 
-      {/* 絞り込みチップ */}
-      <div className="flex gap-1.5 overflow-x-auto pb-2 mb-3">
+      {/* iOS Segmented Control 絞り込み */}
+      <div className="liquid-segment p-1 rounded-full flex gap-0.5 overflow-x-auto no-scrollbar">
         <button
           type="button"
-          onClick={() => setFilter('all')}
+          onClick={() => {
+            setFilter('all');
+            setEmptyNotice(false);
+          }}
           disabled={isSpinning}
-          className={`px-3 py-1 rounded-full text-xs font-bold transition shrink-0 cursor-pointer ${
+          className={`px-3 py-1.5 rounded-full text-[11px] font-medium transition shrink-0 cursor-pointer ${
             filter === 'all'
-              ? 'bg-[#2C4966] text-white shadow-sm'
-              : 'bg-[#EAF6FF] text-[#5A85A8] hover:bg-[#DCF1FC]'
+              ? 'liquid-segment-active'
+              : 'text-[#5C7A8C] hover:text-[#1E3A4C]'
           }`}
         >
           すべて
@@ -114,41 +121,74 @@ export function RouletteSection({ items }: RouletteSectionProps) {
             <button
               key={cat.id}
               type="button"
-              onClick={() => setFilter(cat.id)}
+              onClick={() => {
+                setFilter(cat.id);
+                setEmptyNotice(false);
+              }}
               disabled={isSpinning}
-              className={`px-3 py-1 rounded-full text-xs font-bold transition shrink-0 cursor-pointer ${
+              className={`px-2.5 py-1.5 rounded-full text-[11px] font-medium flex items-center gap-1 transition shrink-0 cursor-pointer ${
                 active
-                  ? 'bg-[#2C4966] text-white shadow-sm'
-                  : 'bg-[#EAF6FF] text-[#5A85A8] hover:bg-[#DCF1FC]'
+                  ? 'liquid-segment-active'
+                  : 'text-[#5C7A8C] hover:text-[#1E3A4C]'
               }`}
             >
-              {cat.emoji} {cat.label}
+              <CategoryIcon
+                category={cat.id}
+                className={`w-3 h-3 shrink-0 ${
+                  active ? 'text-[#4AA3C2]' : 'text-[#7D99AA]'
+                }`}
+              />
+              <span>{cat.label}</span>
             </button>
           );
         })}
       </div>
 
-      {/* 結果表示ボックス */}
-      <div className="rounded-3xl bg-gradient-to-br from-[#F2FAFF] to-[#E5F4FC] border-2 border-dashed border-[#A6D8F0] p-6 text-center min-h-[120px] flex flex-col items-center justify-center mb-4">
-        <p className="text-[11px] font-bold text-[#6B8AA6] mb-1">{subText}</p>
-        <div
-          key={popKey}
-          className={`text-xl font-extrabold text-[#2C4966] break-words max-w-full ${
-            hasResult ? 'pop-in' : ''
-          }`}
-        >
-          {displayText}
-        </div>
+      {/* 結果表示ステージ */}
+      <div className="liquid-surface rounded-3xl px-5 py-6 text-center min-h-[112px] flex flex-col items-center justify-center">
+        {selectedItem ? (
+          <div
+            key={settleKey}
+            className={`space-y-1.5 max-w-full ${hasSettled ? 'settle-in' : ''}`}
+          >
+            {statusLabel && (
+              <p className="text-[11px] font-medium tracking-wider text-[#4AA3C2]">
+                {statusLabel}
+              </p>
+            )}
+            <p className="text-[19px] font-medium text-[#1E3A4C] break-words">
+              {selectedItem.title}
+            </p>
+            <span className="inline-flex items-center gap-1 text-[11px] text-[#5C7A8C]">
+              <CategoryIcon
+                category={selectedItem.category}
+                className="w-3 h-3 text-[#4AA3C2]"
+              />
+              <span>{CATEGORY_META[selectedItem.category].label}</span>
+            </span>
+          </div>
+        ) : emptyNotice ? (
+          <p className="text-xs text-[#5C7A8C]">
+            該当する未完了の項目がありません
+          </p>
+        ) : (
+          <p className="text-xs text-[#7D99AA]">
+            未完了のリストからランダムに選びます
+          </p>
+        )}
       </div>
 
       <button
         type="button"
         onClick={spin}
         disabled={isSpinning}
-        className="ice-btn w-full py-3.5 rounded-2xl text-base font-extrabold tracking-wide flex items-center justify-center gap-2 cursor-pointer"
+        className="liquid-btn-dark w-full py-3.5 rounded-2xl text-sm font-medium tracking-wide flex items-center justify-center gap-2 cursor-pointer"
       >
-        <Snowflake className={`w-5 h-5 ${isSpinning ? 'animate-spin' : ''}`} />
-        <span>{isSpinning ? '抽選中...' : 'ルーレットを回す！'}</span>
+        <Shuffle
+          className={`w-4 h-4 ${isSpinning ? 'animate-pulse' : ''}`}
+          strokeWidth={1.75}
+        />
+        <span>{isSpinning ? '抽選中...' : '回す'}</span>
       </button>
     </section>
   );

@@ -7,26 +7,36 @@ export type AppConfig = {
   updatedAt: number;
 };
 
+export type EventIconKey =
+  | 'calendar'
+  | 'heart'
+  | 'cake'
+  | 'plane'
+  | 'utensils'
+  | 'film'
+  | 'compass'
+  | 'snowflake';
+
+export const EVENT_ICON_OPTIONS: { key: EventIconKey; label: string }[] = [
+  { key: 'calendar', label: '予定' },
+  { key: 'heart', label: '記念日' },
+  { key: 'cake', label: '誕生日' },
+  { key: 'plane', label: '旅行' },
+  { key: 'utensils', label: '食事' },
+  { key: 'film', label: '鑑賞' },
+  { key: 'compass', label: 'おでかけ' },
+  { key: 'snowflake', label: '季節' },
+];
+
 export type BoardEvent = {
   id: string;
   title: string;
   date: string; // "YYYY-MM-DD"
   memo: string;
-  emoji: string;
+  emoji: string; // EventIconKey（旧絵文字データとも後方互換）
   createdAt: number;
   updatedAt: number;
 };
-
-export const EVENT_EMOJI_OPTIONS = [
-  '📅',
-  '💕',
-  '🎂',
-  '✈️',
-  '🍽️',
-  '🎬',
-  '🎡',
-  '❄️',
-] as const;
 
 export type AvatarBgKey = 'ice' | 'mint' | 'lavender' | 'peach' | 'lemon';
 
@@ -37,41 +47,53 @@ export type AvatarBgOption = {
 };
 
 export const AVATAR_BG_OPTIONS: AvatarBgOption[] = [
-  { key: 'ice', label: 'アイスブルー', bgClass: 'bg-[#D6F0FC]' },
-  { key: 'mint', label: 'ミント', bgClass: 'bg-[#D7F5EC]' },
-  { key: 'lavender', label: 'ラベンダー', bgClass: 'bg-[#E9E4FC]' },
-  { key: 'peach', label: 'ピーチ', bgClass: 'bg-[#FCE4EC]' },
-  { key: 'lemon', label: 'レモン', bgClass: 'bg-[#FDF4D7]' },
+  { key: 'ice', label: 'アイス', bgClass: 'bg-[#CFEBF8]' },
+  { key: 'mint', label: 'ミスト', bgClass: 'bg-[#D5EFEA]' },
+  { key: 'lavender', label: 'フロスト', bgClass: 'bg-[#DFEAFA]' },
+  { key: 'peach', label: 'シェル', bgClass: 'bg-[#F3E2E8]' },
+  { key: 'lemon', label: 'パール', bgClass: 'bg-[#EEF1E2]' },
 ];
 
 export const AVATAR_BG_MAP: Record<AvatarBgKey, string> = {
-  ice: 'bg-[#D6F0FC]',
-  mint: 'bg-[#D7F5EC]',
-  lavender: 'bg-[#E9E4FC]',
-  peach: 'bg-[#FCE4EC]',
-  lemon: 'bg-[#FDF4D7]',
+  ice: 'bg-[#CFEBF8]',
+  mint: 'bg-[#D5EFEA]',
+  lavender: 'bg-[#DFEAFA]',
+  peach: 'bg-[#F3E2E8]',
+  lemon: 'bg-[#EEF1E2]',
 };
 
-export const AVATAR_EMOJI_OPTIONS = [
-  '❄️',
-  '🦊',
-  '🐱',
-  '🐶',
-  '🐰',
-  '🐻',
-  '🐧',
-  '🌸',
-  '🫧',
-  '⭐',
-] as const;
+export type AvatarSymbolKey =
+  | 'snowflake'
+  | 'sparkles'
+  | 'moon'
+  | 'sun'
+  | 'cloud'
+  | 'heart'
+  | 'star'
+  | 'coffee'
+  | 'music'
+  | 'feather';
+
+export const AVATAR_SYMBOL_OPTIONS: { key: AvatarSymbolKey; label: string }[] = [
+  { key: 'snowflake', label: '結晶' },
+  { key: 'sparkles', label: '輝き' },
+  { key: 'moon', label: '月' },
+  { key: 'sun', label: '太陽' },
+  { key: 'cloud', label: '雲' },
+  { key: 'heart', label: 'ハート' },
+  { key: 'star', label: '星' },
+  { key: 'coffee', label: 'カフェ' },
+  { key: 'music', label: '音楽' },
+  { key: 'feather', label: '羽' },
+];
 
 export const STATUS_PRESETS = [
-  'お仕事中💻',
-  'おつかれさま☕',
-  'おなかすいた🍽️',
-  'ひま〜🫧',
-  'ねむい💤',
-  'るんるん🎵',
+  '仕事中',
+  '休憩中',
+  '移動中',
+  'おなかすいた',
+  '帰宅',
+  'おやすみ',
 ] as const;
 
 export type UserProfile = {
@@ -79,7 +101,7 @@ export type UserProfile = {
   displayName: string;
   statusMessage: string;
   avatarType: 'emoji' | 'image';
-  avatarEmoji: string;
+  avatarEmoji: string; // AvatarSymbolKey（旧絵文字データとも後方互換）
   avatarBg: AvatarBgKey;
   avatarImage: string;
   updatedAt: number;
@@ -96,40 +118,13 @@ export type WishItem = {
 export type CategoryMeta = {
   id: Category;
   label: string;
-  emoji: string;
-  bgClass: string;
-  textClass: string;
 };
 
 export const CATEGORY_LIST: CategoryMeta[] = [
-  {
-    id: 'eat',
-    label: 'ごはん',
-    emoji: '🍽',
-    bgClass: 'bg-[#E6F6FD]',
-    textClass: 'text-[#2F7BA3]',
-  },
-  {
-    id: 'go',
-    label: 'おでかけ',
-    emoji: '🎡',
-    bgClass: 'bg-[#E9F5FF]',
-    textClass: 'text-[#3E76A8]',
-  },
-  {
-    id: 'watch',
-    label: '映画・動画',
-    emoji: '🎬',
-    bgClass: 'bg-[#EEF3FF]',
-    textClass: 'text-[#526BA3]',
-  },
-  {
-    id: 'buy',
-    label: '欲しいもの',
-    emoji: '🛍',
-    bgClass: 'bg-[#F0F7FA]',
-    textClass: 'text-[#457285]',
-  },
+  { id: 'eat', label: 'ごはん' },
+  { id: 'go', label: 'おでかけ' },
+  { id: 'watch', label: '映画・動画' },
+  { id: 'buy', label: '欲しいもの' },
 ];
 
 export const CATEGORY_META: Record<Category, CategoryMeta> = {

@@ -16,9 +16,9 @@ export default defineConfig({
       manifest: {
         name: 'DuoPlan',
         short_name: 'DuoPlan',
-        description: 'ふたりだけのちいさなボード',
-        theme_color: '#EAF6FF',
-        background_color: '#F0F8FF',
+        description: 'DuoPlan',
+        theme_color: '#F4FBFF',
+        background_color: '#F4FBFF',
         display: 'standalone',
         orientation: 'portrait',
         scope: '/',

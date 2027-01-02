@@ -45,14 +45,14 @@ function isValidAvatarBg(value: unknown): value is AvatarBgKey {
 }
 
 function createFallbackProfile(user: User | null): UserProfile {
-  const defaultName = user?.displayName?.trim().split(/\s+/)[0] || 'じぶん';
+  const defaultName = user?.displayName?.trim().split(/\s+/)[0] || '自分';
   const photo = user?.photoURL ?? '';
   return {
     uid: user?.uid ?? '',
     displayName: defaultName,
     statusMessage: '',
     avatarType: photo ? 'image' : 'emoji',
-    avatarEmoji: '❄️',
+    avatarEmoji: 'snowflake',
     avatarBg: 'ice',
     avatarImage: photo,
     updatedAt: 0,
@@ -114,7 +114,7 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
             emoji:
               typeof data.emoji === 'string' && data.emoji.trim()
                 ? data.emoji
-                : '📅',
+                : 'calendar',
             createdAt: typeof data.createdAt === 'number' ? data.createdAt : 0,
             updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : 0,
           };
@@ -143,7 +143,7 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
                     : '次のデート',
                 date: data.targetDate,
                 memo: typeof data.memo === 'string' ? data.memo.trim() : '',
-                emoji: '📅',
+                emoji: 'calendar',
                 createdAt: now,
                 updatedAt: now,
               });
@@ -208,7 +208,7 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
             avatarEmoji:
               typeof data.avatarEmoji === 'string' && data.avatarEmoji.trim()
                 ? data.avatarEmoji
-                : '❄️',
+                : 'snowflake',
             avatarBg: isValidAvatarBg(data.avatarBg) ? data.avatarBg : 'ice',
             avatarImage:
               typeof data.avatarImage === 'string' ? data.avatarImage : '',
@@ -254,7 +254,7 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
         title: trimmedTitle,
         date: input.date,
         memo: input.memo.trim(),
-        emoji: input.emoji || '📅',
+        emoji: input.emoji || 'calendar',
         createdAt: now,
         updatedAt: now,
       });
@@ -273,7 +273,7 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
         title: trimmedTitle,
         date: input.date,
         memo: input.memo.trim(),
-        emoji: input.emoji || '📅',
+        emoji: input.emoji || 'calendar',
         updatedAt: Date.now(),
       });
     } catch (err) {
@@ -300,10 +300,10 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
           doc(db, 'profiles', currentUser.uid),
           {
             uid: currentUser.uid,
-            displayName: input.displayName.trim() || 'じぶん',
+            displayName: input.displayName.trim() || '自分',
             statusMessage: input.statusMessage.trim(),
             avatarType: input.avatarType,
-            avatarEmoji: input.avatarEmoji || '❄️',
+            avatarEmoji: input.avatarEmoji || 'snowflake',
             avatarBg: input.avatarBg,
             avatarImage: input.avatarImage,
             updatedAt: Date.now(),
@@ -334,6 +334,24 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
       setError(formatFirestoreError(err));
     }
   }, []);
+
+  const updateItem = useCallback(
+    async (id: string, title: string, category: Category) => {
+      if (!db) return;
+      const trimmed = title.trim();
+      if (!trimmed) return;
+      setError(null);
+      try {
+        await updateDoc(doc(db, 'items', id), {
+          title: trimmed,
+          category,
+        });
+      } catch (err) {
+        setError(formatFirestoreError(err));
+      }
+    },
+    []
+  );
 
   const toggleItem = useCallback(
     async (id: string) => {
@@ -377,6 +395,7 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
     deleteEvent,
     saveMyProfile,
     addItem,
+    updateItem,
     toggleItem,
     deleteItem,
   };

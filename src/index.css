@@ -26,8 +26,9 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
-  /* iOS Safari の date input が親コンテナ幅からはみ出すのを防止 */
-  input[type="date"] {
+  /* iOS Safari の date / time input が親コンテナ幅からはみ出すのを防止 */
+  input[type="date"],
+  input[type="time"] {
     display: block;
     width: 100%;
     max-width: 100%;

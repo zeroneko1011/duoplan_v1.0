@@ -221,6 +221,217 @@ export type SharedNote = {
 
 export type PillType = '28_21_7' | '21_21_7' | '28_24_4' | 'custom';
 
+export type TrackingMode = 'pill' | 'natural';
+
+export type PillPresetId =
+  | 'triquilar_28'
+  | 'marvelon_28'
+  | 'favoir_28'
+  | 'ange_labelle_28'
+  | 'droeth_yaz_28'
+  | 'yazflex'
+  | 'pill_21'
+  | 'minipill'
+  | 'natural'
+  | 'custom';
+
+export type PillGuideCategory = 'combined' | 'minipill' | 'none';
+
+export type PillPresetMeta = {
+  id: PillPresetId;
+  label: string;
+  shortLabel: string;
+  category:
+    | '28日タイプ'
+    | '超低用量・連続投与'
+    | '21日タイプ'
+    | 'ミニピル'
+    | '自然周期'
+    | 'その他';
+  description: string;
+  trackingMode: TrackingMode;
+  legacyPillType: PillType;
+  activeDays: number;
+  breakDays: number;
+  isPlacebo: boolean;
+  periodOffsetDays: number;
+  periodDurationDays: number;
+  supportsPeriodPrediction: boolean;
+  guideCategory: PillGuideCategory;
+};
+
+export const PILL_PRESET_OPTIONS: PillPresetMeta[] = [
+  {
+    id: 'triquilar_28',
+    label: 'トリキュラー28',
+    shortLabel: 'トリキュラー28',
+    category: '28日タイプ',
+    description: '実薬21日＋偽薬7日（28日周期）',
+    trackingMode: 'pill',
+    legacyPillType: '28_21_7',
+    activeDays: 21,
+    breakDays: 7,
+    isPlacebo: true,
+    periodOffsetDays: 2,
+    periodDurationDays: 5,
+    supportsPeriodPrediction: true,
+    guideCategory: 'combined',
+  },
+  {
+    id: 'marvelon_28',
+    label: 'マーベロン28',
+    shortLabel: 'マーベロン28',
+    category: '28日タイプ',
+    description: '実薬21日＋偽薬7日（28日周期）',
+    trackingMode: 'pill',
+    legacyPillType: '28_21_7',
+    activeDays: 21,
+    breakDays: 7,
+    isPlacebo: true,
+    periodOffsetDays: 2,
+    periodDurationDays: 5,
+    supportsPeriodPrediction: true,
+    guideCategory: 'combined',
+  },
+  {
+    id: 'favoir_28',
+    label: 'ファボワール28',
+    shortLabel: 'ファボワール28',
+    category: '28日タイプ',
+    description: '実薬21日＋偽薬7日（28日周期）',
+    trackingMode: 'pill',
+    legacyPillType: '28_21_7',
+    activeDays: 21,
+    breakDays: 7,
+    isPlacebo: true,
+    periodOffsetDays: 2,
+    periodDurationDays: 5,
+    supportsPeriodPrediction: true,
+    guideCategory: 'combined',
+  },
+  {
+    id: 'ange_labelle_28',
+    label: 'アンジュ28 / ラベルフィーユ28',
+    shortLabel: 'アンジュ・ラベル28',
+    category: '28日タイプ',
+    description: '実薬21日＋偽薬7日（28日周期）',
+    trackingMode: 'pill',
+    legacyPillType: '28_21_7',
+    activeDays: 21,
+    breakDays: 7,
+    isPlacebo: true,
+    periodOffsetDays: 2,
+    periodDurationDays: 5,
+    supportsPeriodPrediction: true,
+    guideCategory: 'combined',
+  },
+  {
+    id: 'droeth_yaz_28',
+    label: 'ドロエチ / ヤーズ（24+4）',
+    shortLabel: 'ドロエチ・ヤーズ',
+    category: '超低用量・連続投与',
+    description: '実薬24日＋偽薬4日（28日周期）',
+    trackingMode: 'pill',
+    legacyPillType: '28_24_4',
+    activeDays: 24,
+    breakDays: 4,
+    isPlacebo: true,
+    periodOffsetDays: 2,
+    periodDurationDays: 4,
+    supportsPeriodPrediction: true,
+    guideCategory: 'combined',
+  },
+  {
+    id: 'yazflex',
+    label: 'ヤーズフレックス',
+    shortLabel: 'ヤーズフレックス',
+    category: '超低用量・連続投与',
+    description: '連続実薬（最大120日）＋休薬4日',
+    trackingMode: 'pill',
+    legacyPillType: 'custom',
+    activeDays: 120,
+    breakDays: 4,
+    isPlacebo: false,
+    periodOffsetDays: 1,
+    periodDurationDays: 4,
+    supportsPeriodPrediction: true,
+    guideCategory: 'combined',
+  },
+  {
+    id: 'pill_21',
+    label: '21日タイプ（フリウェル・ルナベル等）',
+    shortLabel: '21日タイプ',
+    category: '21日タイプ',
+    description: '実薬21日＋休薬7日（偽薬なし）',
+    trackingMode: 'pill',
+    legacyPillType: '21_21_7',
+    activeDays: 21,
+    breakDays: 7,
+    isPlacebo: false,
+    periodOffsetDays: 2,
+    periodDurationDays: 5,
+    supportsPeriodPrediction: true,
+    guideCategory: 'combined',
+  },
+  {
+    id: 'minipill',
+    label: 'ミニピル（連続服用）',
+    shortLabel: 'ミニピル',
+    category: 'ミニピル',
+    description: '休薬なし・毎日連続服用（28日単位）',
+    trackingMode: 'pill',
+    legacyPillType: 'custom',
+    activeDays: 28,
+    breakDays: 0,
+    isPlacebo: false,
+    periodOffsetDays: 0,
+    periodDurationDays: 5,
+    supportsPeriodPrediction: false,
+    guideCategory: 'minipill',
+  },
+  {
+    id: 'natural',
+    label: 'ピル未服用（自然周期）',
+    shortLabel: '自然周期',
+    category: '自然周期',
+    description: '平均周期と生理記録から予定とPMSを算出',
+    trackingMode: 'natural',
+    legacyPillType: 'custom',
+    activeDays: 28,
+    breakDays: 0,
+    isPlacebo: false,
+    periodOffsetDays: 0,
+    periodDurationDays: 5,
+    supportsPeriodPrediction: true,
+    guideCategory: 'none',
+  },
+  {
+    id: 'custom',
+    label: 'カスタム',
+    shortLabel: 'カスタム',
+    category: 'その他',
+    description: '実薬・休薬日数や薬名を自由に設定',
+    trackingMode: 'pill',
+    legacyPillType: 'custom',
+    activeDays: 21,
+    breakDays: 7,
+    isPlacebo: true,
+    periodOffsetDays: 2,
+    periodDurationDays: 5,
+    supportsPeriodPrediction: true,
+    guideCategory: 'combined',
+  },
+];
+
+export const PILL_PRESET_META: Record<PillPresetId, PillPresetMeta> =
+  PILL_PRESET_OPTIONS.reduce(
+    (acc, preset) => {
+      acc[preset.id] = preset;
+      return acc;
+    },
+    {} as Record<PillPresetId, PillPresetMeta>
+  );
+
 export const PILL_TYPE_OPTIONS: {
   id: PillType;
   label: string;
@@ -285,14 +496,86 @@ export const PERIOD_CONDITION_META: Record<
   heavy: PERIOD_CONDITION_LIST[3],
 };
 
+export type HealthSymptom =
+  | 'cramps'
+  | 'headache'
+  | 'sleepy'
+  | 'fatigue'
+  | 'mood'
+  | 'swelling'
+  | 'nausea'
+  | 'skin';
+
+export const HEALTH_SYMPTOM_LIST: { id: HealthSymptom; label: string }[] = [
+  { id: 'cramps', label: '腹痛' },
+  { id: 'headache', label: '頭痛' },
+  { id: 'sleepy', label: '眠気' },
+  { id: 'fatigue', label: 'だるさ' },
+  { id: 'mood', label: '気分の波' },
+  { id: 'swelling', label: 'むくみ' },
+  { id: 'nausea', label: '吐き気' },
+  { id: 'skin', label: '肌荒れ' },
+];
+
+export const HEALTH_SYMPTOM_META: Record<
+  HealthSymptom,
+  { id: HealthSymptom; label: string }
+> = HEALTH_SYMPTOM_LIST.reduce(
+  (acc, item) => {
+    acc[item.id] = item;
+    return acc;
+  },
+  {} as Record<HealthSymptom, { id: HealthSymptom; label: string }>
+);
+
+export type CareRequestTag =
+  | 'rest'
+  | 'quiet'
+  | 'warm_drink'
+  | 'sweet'
+  | 'cuddle';
+
+export const CARE_REQUEST_LIST: { id: CareRequestTag; label: string }[] = [
+  { id: 'rest', label: 'ゆっくり過ごしたい' },
+  { id: 'quiet', label: 'そっとしておいて' },
+  { id: 'warm_drink', label: '温かいものがほしい' },
+  { id: 'sweet', label: '甘いものが食べたい' },
+  { id: 'cuddle', label: 'そばにいてほしい' },
+];
+
+export const CARE_REQUEST_META: Record<
+  CareRequestTag,
+  { id: CareRequestTag; label: string }
+> = CARE_REQUEST_LIST.reduce(
+  (acc, item) => {
+    acc[item.id] = item;
+    return acc;
+  },
+  {} as Record<CareRequestTag, { id: CareRequestTag; label: string }>
+);
+
+export type DailyHealthLog = {
+  condition?: PeriodCondition;
+  symptoms: HealthSymptom[];
+  careRequest?: CareRequestTag | '';
+  note: string;
+  updatedAt: number;
+};
+
 export type PillConfig = {
   pillType: PillType;
-  sheetStartDate: string; // "YYYY-MM-DD"
-  activeDays: number;
-  breakDays: number;
+  presetId?: PillPresetId;
+  customName?: string;
+  trackingMode?: TrackingMode;
+  sheetStartDate: string; // ピル: シート開始日 / 自然周期: 基準となる前回生理開始日
+  activeDays: number; // ピル: 実薬日数 (1..120) / 自然周期: 平均周期日数 (21..45)
+  breakDays: number; // ピル: 休薬/偽薬日数 (0..14) / 自然周期: 0
   isPlacebo: boolean;
   periodOffsetDays: number; // 休薬/偽薬開始から何日後に生理が始まる目安か（例: 2）
   periodDurationDays: number; // 生理予定日数（例: 5）
+  pmsLeadDays?: number; // 生理予定開始の何日前からPMS目安を表示するか（デフォルト: 7、0でオフ）
+  reminderTime?: string; // 服用目安時刻 "HH:MM"（任意）
+  remainingSheets?: number | null; // 手持ちの予備シート数（null/undefinedで未管理）
   updatedAt: number;
 };
 
@@ -313,4 +596,5 @@ export type PillTrackerData = {
   config: PillConfig | null;
   pillLogs: Record<string, PillLogEntry>; // key: "YYYY-MM-DD"
   periodRecords: PeriodRecord[];
+  dailyLogs: Record<string, DailyHealthLog>; // key: "YYYY-MM-DD"
 };

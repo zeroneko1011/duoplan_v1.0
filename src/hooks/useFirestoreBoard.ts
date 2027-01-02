@@ -17,18 +17,23 @@ import type {
   AnniversaryConfig,
   AvatarBgKey,
   BoardEvent,
+  CareRequestTag,
   Category,
+  DailyHealthLog,
+  HealthSymptom,
   MemoryEntry,
   NoteTag,
   PeriodCondition,
   PeriodRecord,
   PillConfig,
   PillLogEntry,
+  PillPresetId,
   PillTrackerData,
   PillType,
   Priority,
   SharedNote,
   TabKey,
+  TrackingMode,
   UserProfile,
   WishItem,
 } from '../types/board';
@@ -60,6 +65,13 @@ export type NoteInput = {
 
 export type PillConfigInput = Omit<PillConfig, 'updatedAt'>;
 
+export type DailyHealthLogInput = {
+  condition?: PeriodCondition;
+  symptoms: HealthSymptom[];
+  careRequest?: CareRequestTag | '';
+  note: string;
+};
+
 export type PeriodRecordInput = {
   startDate: string;
   endDate: string;
@@ -76,6 +88,7 @@ const EMPTY_PILL_TRACKER: PillTrackerData = {
   config: null,
   pillLogs: {},
   periodRecords: [],
+  dailyLogs: {},
 };
 
 function isValidPillType(value: unknown): value is PillType {
@@ -87,12 +100,54 @@ function isValidPillType(value: unknown): value is PillType {
   );
 }
 
+function isValidPillPresetId(value: unknown): value is PillPresetId {
+  return (
+    value === 'triquilar_28' ||
+    value === 'marvelon_28' ||
+    value === 'favoir_28' ||
+    value === 'ange_labelle_28' ||
+    value === 'droeth_yaz_28' ||
+    value === 'yazflex' ||
+    value === 'pill_21' ||
+    value === 'minipill' ||
+    value === 'natural' ||
+    value === 'custom'
+  );
+}
+
+function isValidTrackingMode(value: unknown): value is TrackingMode {
+  return value === 'pill' || value === 'natural';
+}
+
 function isValidPeriodCondition(value: unknown): value is PeriodCondition {
   return (
     value === 'good' ||
     value === 'normal' ||
     value === 'tired' ||
     value === 'heavy'
+  );
+}
+
+function isValidHealthSymptom(value: unknown): value is HealthSymptom {
+  return (
+    value === 'cramps' ||
+    value === 'headache' ||
+    value === 'sleepy' ||
+    value === 'fatigue' ||
+    value === 'mood' ||
+    value === 'swelling' ||
+    value === 'nausea' ||
+    value === 'skin'
+  );
+}
+
+function isValidCareRequestTag(value: unknown): value is CareRequestTag {
+  return (
+    value === 'rest' ||
+    value === 'quiet' ||
+    value === 'warm_drink' ||
+    value === 'sweet' ||
+    value === 'cuddle'
   );
 }
 
@@ -104,26 +159,49 @@ function parsePillTracker(raw: unknown): PillTrackerData {
   if (typeof obj.config === 'object' && obj.config !== null) {
     const c = obj.config as Record<string, unknown>;
     if (typeof c.sheetStartDate === 'string' && c.sheetStartDate) {
+      const presetId = isValidPillPresetId(c.presetId) ? c.presetId : undefined;
+      const trackingMode: TrackingMode = isValidTrackingMode(c.trackingMode)
+        ? c.trackingMode
+        : presetId === 'natural'
+          ? 'natural'
+          : 'pill';
+
       config = {
         pillType: isValidPillType(c.pillType) ? c.pillType : '28_21_7',
+        ...(presetId ? { presetId } : {}),
+        ...(typeof c.customName === 'string' && c.customName.trim()
+          ? { customName: c.customName.trim() }
+          : {}),
+        trackingMode,
         sheetStartDate: c.sheetStartDate,
         activeDays:
           typeof c.activeDays === 'number' && c.activeDays >= 1
-            ? c.activeDays
+            ? Math.min(120, c.activeDays)
             : 21,
         breakDays:
           typeof c.breakDays === 'number' && c.breakDays >= 0
-            ? c.breakDays
+            ? Math.min(14, c.breakDays)
             : 7,
         isPlacebo: typeof c.isPlacebo === 'boolean' ? c.isPlacebo : true,
         periodOffsetDays:
           typeof c.periodOffsetDays === 'number' && c.periodOffsetDays >= 0
-            ? c.periodOffsetDays
+            ? Math.min(7, c.periodOffsetDays)
             : 2,
         periodDurationDays:
           typeof c.periodDurationDays === 'number' && c.periodDurationDays >= 1
-            ? c.periodDurationDays
+            ? Math.min(12, c.periodDurationDays)
             : 5,
+        pmsLeadDays:
+          typeof c.pmsLeadDays === 'number' && c.pmsLeadDays >= 0
+            ? Math.min(14, c.pmsLeadDays)
+            : 7,
+        ...(typeof c.reminderTime === 'string' &&
+        /^\d{2}:\d{2}$/.test(c.reminderTime)
+          ? { reminderTime: c.reminderTime }
+          : {}),
+        ...(typeof c.remainingSheets === 'number' && c.remainingSheets >= 0
+          ? { remainingSheets: Math.min(24, Math.floor(c.remainingSheets)) }
+          : {}),
         updatedAt: typeof c.updatedAt === 'number' ? c.updatedAt : 0,
       };
     }
@@ -167,7 +245,36 @@ function parsePillTracker(raw: unknown): PillTrackerData {
     periodRecords.sort((a, b) => b.startDate.localeCompare(a.startDate));
   }
 
-  return { config, pillLogs, periodRecords };
+  const dailyLogs: Record<string, DailyHealthLog> = {};
+  if (typeof obj.dailyLogs === 'object' && obj.dailyLogs !== null) {
+    for (const [dateKey, val] of Object.entries(
+      obj.dailyLogs as Record<string, unknown>
+    )) {
+      if (typeof val !== 'object' || val === null) continue;
+      const d = val as Record<string, unknown>;
+      const condition = isValidPeriodCondition(d.condition)
+        ? d.condition
+        : undefined;
+      const symptoms = Array.isArray(d.symptoms)
+        ? d.symptoms.filter(isValidHealthSymptom)
+        : [];
+      const careRequest = isValidCareRequestTag(d.careRequest)
+        ? d.careRequest
+        : '';
+      const note = typeof d.note === 'string' ? d.note.trim() : '';
+      if (condition || symptoms.length > 0 || careRequest || note) {
+        dailyLogs[dateKey] = {
+          ...(condition ? { condition } : {}),
+          symptoms,
+          ...(careRequest ? { careRequest } : {}),
+          note,
+          updatedAt: typeof d.updatedAt === 'number' ? d.updatedAt : 0,
+        };
+      }
+    }
+  }
+
+  return { config, pillLogs, periodRecords, dailyLogs };
 }
 
 function isValidCategory(value: unknown): value is Category {
@@ -606,10 +713,63 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
     async (input: PillConfigInput) => {
       if (!db || !input.sheetStartDate) return;
       const firestore = db;
+      // Firestore に undefined を書かないように正規化
+      const nextConfig: PillConfig = {
+        pillType: input.pillType,
+        ...(input.presetId ? { presetId: input.presetId } : {}),
+        ...(input.customName?.trim()
+          ? { customName: input.customName.trim() }
+          : {}),
+        trackingMode: input.trackingMode ?? 'pill',
+        sheetStartDate: input.sheetStartDate,
+        activeDays: input.activeDays,
+        breakDays: input.breakDays,
+        isPlacebo: input.isPlacebo,
+        periodOffsetDays: input.periodOffsetDays,
+        periodDurationDays: input.periodDurationDays,
+        pmsLeadDays: input.pmsLeadDays ?? 7,
+        ...(input.reminderTime && /^\d{2}:\d{2}$/.test(input.reminderTime)
+          ? { reminderTime: input.reminderTime }
+          : {}),
+        ...(typeof input.remainingSheets === 'number' &&
+        !Number.isNaN(input.remainingSheets) &&
+        input.remainingSheets >= 0
+          ? { remainingSheets: Math.min(24, Math.floor(input.remainingSheets)) }
+          : {}),
+        updatedAt: Date.now(),
+      };
+      const nextTracker: PillTrackerData = {
+        ...pillTracker,
+        config: nextConfig,
+      };
+      await runWrite(
+        async () => {
+          await setDoc(
+            doc(firestore, 'app', 'config'),
+            { pillTracker: nextTracker },
+            { merge: true }
+          );
+        },
+        input.trackingMode === 'natural'
+          ? '周期設定を保存しました'
+          : 'ピル設定を保存しました',
+        true
+      );
+    },
+    [pillTracker, runWrite]
+  );
+
+  const updateRemainingSheets = useCallback(
+    async (delta: number) => {
+      if (!db || !pillTracker.config) return;
+      const firestore = db;
+      const current = pillTracker.config.remainingSheets ?? 0;
+      const nextVal = Math.max(0, Math.min(24, current + delta));
       const nextTracker: PillTrackerData = {
         ...pillTracker,
         config: {
-          ...input,
+          ...pillTracker.config,
+          remainingSheets: nextVal,
           updatedAt: Date.now(),
         },
       };
@@ -621,7 +781,48 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
             { merge: true }
           );
         },
-        'ピル設定を保存しました',
+        delta > 0 ? '予備シートを追加しました' : '予備シート数を更新しました'
+      );
+    },
+    [pillTracker, runWrite]
+  );
+
+  const saveDailyHealthLog = useCallback(
+    async (dateStr: string, input: DailyHealthLogInput) => {
+      if (!db || !dateStr) return;
+      const firestore = db;
+      const trimmedNote = input.note.trim();
+      const hasContent = Boolean(
+        input.condition ||
+          input.symptoms.length > 0 ||
+          input.careRequest ||
+          trimmedNote
+      );
+      const nextDailyLogs = { ...pillTracker.dailyLogs };
+      if (!hasContent) {
+        delete nextDailyLogs[dateStr];
+      } else {
+        nextDailyLogs[dateStr] = {
+          ...(input.condition ? { condition: input.condition } : {}),
+          symptoms: input.symptoms,
+          ...(input.careRequest ? { careRequest: input.careRequest } : {}),
+          note: trimmedNote,
+          updatedAt: Date.now(),
+        };
+      }
+      const nextTracker: PillTrackerData = {
+        ...pillTracker,
+        dailyLogs: nextDailyLogs,
+      };
+      await runWrite(
+        async () => {
+          await setDoc(
+            doc(firestore, 'app', 'config'),
+            { pillTracker: nextTracker },
+            { merge: true }
+          );
+        },
+        hasContent ? '体調を記録しました' : '体調記録をクリアしました',
         true
       );
     },
@@ -1065,6 +1266,8 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
     togglePillLog,
     savePeriodRecord,
     deletePeriodRecord,
+    saveDailyHealthLog,
+    updateRemainingSheets,
     addEvent,
     updateEvent,
     deleteEvent,

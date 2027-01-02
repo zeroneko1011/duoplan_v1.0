@@ -1,11 +1,10 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
   Calendar,
   Check,
   ChevronRight,
-  Cloud,
   Download,
   FileText,
   ListChecks,
@@ -117,6 +116,7 @@ export function App() {
   const [showSettingsPanel, setShowSettingsPanel] = useState(false);
   const [showGemini, setShowGemini] = useState(false);
   const [geminiMessages, setGeminiMessages] = useState<GeminiMessage[]>([]);
+  const headerRef = useRef<HTMLElement | null>(null);
 
   const { mode: themeMode, setMode: setThemeMode } = useThemeMode();
 
@@ -298,6 +298,41 @@ export function App() {
 
   const isMainAppVisible = canRenderApp && !isLocked;
   const isHeaderSyncing = authLoading || isSyncing;
+
+  // 固定ヘッダーの実高さを ResizeObserver で計測し、--header-offset へ常時同期（ヘッダー裏隠れ防止）
+  useEffect(() => {
+    const root = document.documentElement;
+    if (!isMainAppVisible) {
+      root.style.removeProperty('--header-offset');
+      return;
+    }
+
+    const headerEl = headerRef.current;
+    if (!headerEl) return;
+
+    const updateHeaderOffset = () => {
+      const h = Math.ceil(headerEl.getBoundingClientRect().height);
+      if (h > 0) {
+        root.style.setProperty('--header-offset', `${h}px`);
+      }
+    };
+
+    updateHeaderOffset();
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(updateHeaderOffset);
+      observer.observe(headerEl);
+    }
+    window.addEventListener('resize', updateHeaderOffset);
+    window.addEventListener('orientationchange', updateHeaderOffset);
+
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateHeaderOffset);
+      window.removeEventListener('orientationchange', updateHeaderOffset);
+    };
+  }, [isMainAppVisible]);
 
   // 現在アクティブなタブを最優先し、非アクティブタブのチャンクはアイドル時に先読み
   useEffect(() => {
@@ -624,7 +659,7 @@ export function App() {
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-clip">
+    <div className="relative min-h-screen w-full max-w-full overflow-x-clip">
       {/* Liquid Glass アンビエント・メッシュグラデーション背景 */}
       <div
         aria-hidden="true"
@@ -638,7 +673,10 @@ export function App() {
 
       {/* 固定ヘッダー */}
       {isMainAppVisible && (
-        <header className="fixed top-0 inset-x-0 z-40 liquid-header">
+        <header
+          ref={headerRef}
+          className="fixed top-0 inset-x-0 z-40 liquid-header w-full max-w-full"
+        >
           <div className="max-w-md mx-auto flex items-center justify-between gap-2">
             <button
               type="button"
@@ -646,14 +684,14 @@ export function App() {
                 setShowSettingsPanel(false);
                 handleTabChange('home');
               }}
-              className="flex items-center gap-3 min-w-0 cursor-pointer"
+              className="flex items-center gap-2.5 min-w-0 shrink cursor-pointer"
             >
               <img
                 src="/pwa-192x192.png"
                 alt="DuoPlan"
                 className="w-9 h-9 rounded-[11px] object-cover ring-1 ring-white/80 shadow-[0_4px_12px_-4px_rgba(30,58,76,0.22)] shrink-0"
               />
-              <h1 className="text-[19px] font-semibold tracking-[-0.02em] text-[#1E3A4C]">
+              <h1 className="text-[18px] font-semibold tracking-[-0.02em] text-[#1E3A4C] whitespace-nowrap truncate">
                 DuoPlan
               </h1>
             </button>
@@ -667,7 +705,7 @@ export function App() {
                 }}
                 title="Gemini に相談"
                 aria-label="Gemini に相談"
-                className="liquid-pill p-2 rounded-full cursor-pointer"
+                className="liquid-pill p-2 rounded-full cursor-pointer shrink-0"
               >
                 <GeminiSparkIcon className="w-3.5 h-3.5" />
               </button>
@@ -678,25 +716,26 @@ export function App() {
                 onClick={() => void refreshNow()}
                 title="タップして最新データに同期"
                 aria-label="最新データに同期"
-                className={`liquid-pill px-2.5 py-1.5 rounded-full text-[11px] font-medium flex items-center gap-1.5 cursor-pointer disabled:cursor-default ${
-                  isSaving || isHeaderSyncing
-                    ? 'text-[#2B7894] ring-1 ring-[#4AA3C2]/35'
-                    : 'text-[#5C7A8C]'
+                className={`liquid-sync-pill px-2.5 py-1.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-default ${
+                  isSaving ||
+                  isHeaderSyncing ||
+                  (boardLoading && !hasCachedSnapshot)
+                    ? 'liquid-sync-pill-active'
+                    : ''
                 }`}
               >
                 {isSaving ? (
                   <Loader2
-                    className="w-3.5 h-3.5 text-[#4AA3C2] animate-spin"
-                    strokeWidth={1.75}
-                  />
-                ) : isHeaderSyncing || (boardLoading && !hasCachedSnapshot) ? (
-                  <RefreshCw
-                    className="w-3.5 h-3.5 text-[#4AA3C2] animate-spin"
+                    className="w-3.5 h-3.5 text-[#4AA3C2] animate-spin shrink-0"
                     strokeWidth={1.75}
                   />
                 ) : (
-                  <Cloud
-                    className="w-3.5 h-3.5 text-[#4AA3C2]"
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 text-[#4AA3C2] shrink-0 ${
+                      isHeaderSyncing || (boardLoading && !hasCachedSnapshot)
+                        ? 'glacier-spin'
+                        : ''
+                    }`}
                     strokeWidth={1.75}
                   />
                 )}
@@ -717,7 +756,7 @@ export function App() {
                 title="設定（外観・ロック・バックアップ）"
                 aria-label="設定を開く"
                 aria-expanded={showSettingsPanel}
-                className={`liquid-pill relative p-2 rounded-full cursor-pointer ${
+                className={`liquid-pill relative p-2 rounded-full cursor-pointer shrink-0 ${
                   showSettingsPanel || lockEnabled
                     ? 'text-[#4AA3C2] ring-1 ring-[#4AA3C2]/35'
                     : 'text-[#5C7A8C] hover:text-[#1E3A4C]'
@@ -737,7 +776,7 @@ export function App() {
                 onClick={logout}
                 title="ログアウト"
                 aria-label="ログアウト"
-                className="liquid-pill p-2 rounded-full text-[#5C7A8C] hover:text-[#1E3A4C] cursor-pointer"
+                className="liquid-pill p-2 rounded-full text-[#5C7A8C] hover:text-[#1E3A4C] cursor-pointer shrink-0"
               >
                 <LogOut className="w-3.5 h-3.5" strokeWidth={1.75} />
               </button>
@@ -756,7 +795,7 @@ export function App() {
           />
           <div
             className="fixed inset-x-0 z-40 px-4 pointer-events-none"
-            style={{ top: 'calc(env(safe-area-inset-top, 0px) + 4.125rem)' }}
+            style={{ top: 'calc(var(--header-offset) + 0.5rem)' }}
           >
             <section className="liquid-glass liquid-sheet max-w-md mx-auto rounded-[24px] p-4 space-y-4 pointer-events-auto">
               {/* 外観テーマ切替 */}
@@ -906,7 +945,7 @@ export function App() {
       )}
 
       <main
-        className={`relative z-10 max-w-md mx-auto ${
+        className={`relative z-10 w-full max-w-md mx-auto overflow-x-clip ${
           isMainAppVisible ? 'safe-area-main-fixed' : 'safe-area-main'
         }`}
       >
@@ -920,7 +959,7 @@ export function App() {
           role="status"
           aria-live="polite"
           className="toast-in fixed left-1/2 z-50 pointer-events-none"
-          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 4.25rem)' }}
+          style={{ top: 'calc(var(--header-offset) + 0.5rem)' }}
         >
           <div className="liquid-tabbar rounded-full px-3.5 py-2 flex items-center gap-2 text-xs font-medium text-[#1E3A4C] whitespace-nowrap">
             <Check className="w-3.5 h-3.5 text-[#4AA3C2]" strokeWidth={2.2} />

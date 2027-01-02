@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowUp, Check, Loader2, RotateCcw, X } from 'lucide-react';
+import {
+  ArrowUp,
+  CalendarPlus,
+  Check,
+  FilePlus2,
+  Loader2,
+  RotateCcw,
+  X,
+} from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { Category, NoteTag, Priority } from '../types/board';
 import type { EventInput, NoteInput } from '../hooks/useFirestoreBoard';
@@ -55,11 +63,62 @@ type GeminiSheetProps = {
 };
 
 const QUICK_PROMPTS = [
-  '次のデートのプランを提案して',
+  '週末のデートプランを提案して',
+  '今月の振り返りをまとめて',
   '未完了リストから今日のおすすめを選んで',
-  '今週末の土曜日にカフェデートの予定を追加して',
   '旅行の持ち物リストを作ってノートに保存して',
 ] as const;
+
+function buildDefaultNoteFromReply(
+  replyText: string,
+  prevUserText: string
+): { title: string; body: string; tag: NoteTag } {
+  const now = new Date();
+  const ym = `${now.getFullYear()}年${now.getMonth() + 1}月`;
+  const isReview =
+    prevUserText.includes('振り返り') || replyText.includes('振り返り');
+  const isPlan =
+    prevUserText.includes('デート') ||
+    prevUserText.includes('プラン') ||
+    replyText.includes('スケジュール');
+
+  const firstLine = replyText
+    .split('\n')
+    .map((line) => line.replace(/^[\s#*・\-「」【】]+|[\s」】]+$/g, '').trim())
+    .find((line) => line.length >= 2 && line.length <= 36);
+
+  const title = isReview
+    ? `${ym}の振り返り`
+    : firstLine
+      ? firstLine.slice(0, 50)
+      : isPlan
+        ? `${ym} デートプランしおり`
+        : `${ym} Geminiメモ`;
+
+  return {
+    title,
+    body: replyText.trim().slice(0, 1000),
+    tag: isPlan ? 'trip' : 'memo',
+  };
+}
+
+function looksLikeDatePlanReply(
+  replyText: string,
+  prevUserText: string
+): boolean {
+  if (
+    prevUserText.includes('予定') &&
+    prevUserText.includes('しおり')
+  ) {
+    return false;
+  }
+  return (
+    prevUserText.includes('デート') ||
+    prevUserText.includes('プラン') ||
+    replyText.includes('しおり') ||
+    replyText.includes('タイムスケジュール')
+  );
+}
 
 export function GeminiSheet({
   open,
@@ -74,6 +133,10 @@ export function GeminiSheet({
 }: GeminiSheetProps) {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
+  const [savingNoteMsgId, setSavingNoteMsgId] = useState<string | null>(null);
+  const [savedNoteMsgIds, setSavedNoteMsgIds] = useState<Set<string>>(
+    () => new Set()
+  );
   const [error, setError] = useState<string | null>(null);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
 
@@ -154,7 +217,10 @@ export function GeminiSheet({
         actions?: ServerAction[];
         error?: string;
       };
-      if (!resp.ok || (!data.reply && (!data.actions || data.actions.length === 0))) {
+      if (
+        !resp.ok ||
+        (!data.reply && (!data.actions || data.actions.length === 0))
+      ) {
         throw new Error(data.error || '回答を取得できませんでした。');
       }
 
@@ -180,6 +246,31 @@ export function GeminiSheet({
       );
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleSaveReplyToNote = async (
+    msg: GeminiMessage,
+    prevUserText: string
+  ) => {
+    if (savingNoteMsgId || savedNoteMsgIds.has(msg.id)) return;
+    setSavingNoteMsgId(msg.id);
+    setError(null);
+    try {
+      const draft = buildDefaultNoteFromReply(msg.text, prevUserText);
+      await onAddNote({
+        title: draft.title,
+        body: draft.body,
+        tag: draft.tag,
+        url: '',
+      });
+      setSavedNoteMsgIds((prev) => new Set(prev).add(msg.id));
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'ノートの保存に失敗しました。'
+      );
+    } finally {
+      setSavingNoteMsgId(null);
     }
   };
 
@@ -214,7 +305,7 @@ export function GeminiSheet({
                 Gemini
               </h2>
               <p className="text-[10.5px] text-[#5C7A8C]">
-                相談や予定・リスト・ノートの追加ができます
+                体調にも配慮したデート提案・振り返り・予定登録ができます
               </p>
             </div>
           </div>
@@ -225,6 +316,7 @@ export function GeminiSheet({
                 type="button"
                 onClick={() => {
                   onMessagesChange([]);
+                  setSavedNoteMsgIds(new Set());
                   setError(null);
                 }}
                 title="会話をクリア"
@@ -252,10 +344,10 @@ export function GeminiSheet({
             <div className="h-full flex flex-col justify-center items-center text-center px-2 space-y-5">
               <div className="space-y-1.5">
                 <p className="text-sm font-medium text-[#1E3A4C]">
-                  ふたりの予定やリストについて相談できます
+                  ふたりの予定や体調・記録に合わせてお手伝いします
                 </p>
                 <p className="text-[11.5px] text-[#5C7A8C]">
-                  予定・リスト・ノートの追加もチャットから直接行えます
+                  デート提案から予定・しおり作成や、今月の振り返り保存まで行えます
                 </p>
               </div>
 
@@ -274,41 +366,107 @@ export function GeminiSheet({
             </div>
           ) : (
             <>
-              {messages.map((msg) => (
-                <div
-                  key={msg.id}
-                  className={`flex flex-col ${
-                    msg.role === 'user' ? 'items-end' : 'items-start'
-                  } gap-1.5`}
-                >
-                  <div
-                    className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap break-words ${
-                      msg.role === 'user'
-                        ? 'liquid-btn-primary rounded-br-md'
-                        : 'liquid-surface text-[#1E3A4C] rounded-bl-md'
-                    }`}
-                  >
-                    {msg.text}
-                  </div>
+              {messages.map((msg, msgIndex) => {
+                const prevUserText =
+                  msgIndex > 0 && messages[msgIndex - 1]?.role === 'user'
+                    ? messages[msgIndex - 1].text
+                    : '';
+                const hasApplied =
+                  Boolean(msg.appliedActions && msg.appliedActions.length > 0);
+                const isLatestModel =
+                  msg.role === 'model' && msgIndex === messages.length - 1;
+                const isPlanCandidate =
+                  isLatestModel &&
+                  !hasApplied &&
+                  looksLikeDatePlanReply(msg.text, prevUserText);
+                const isSavedManually = savedNoteMsgIds.has(msg.id);
 
-                  {msg.appliedActions && msg.appliedActions.length > 0 && (
-                    <div className="flex flex-col gap-1 max-w-[85%]">
-                      {msg.appliedActions.map((act, idx) => (
-                        <span
-                          key={idx}
-                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#CFEBF8]/75 border border-white/85 text-[11px] font-medium text-[#1E3A4C]"
-                        >
-                          <Check
-                            className="w-3 h-3 text-[#4AA3C2] shrink-0"
-                            strokeWidth={2.2}
-                          />
-                          <span className="truncate">{act.label}</span>
-                        </span>
-                      ))}
+                return (
+                  <div
+                    key={msg.id}
+                    className={`flex flex-col ${
+                      msg.role === 'user' ? 'items-end' : 'items-start'
+                    } gap-1.5`}
+                  >
+                    <div
+                      className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap break-words ${
+                        msg.role === 'user'
+                          ? 'liquid-btn-primary rounded-br-md'
+                          : 'liquid-surface text-[#1E3A4C] rounded-bl-md'
+                      }`}
+                    >
+                      {msg.text}
                     </div>
-                  )}
-                </div>
-              ))}
+
+                    {msg.appliedActions && msg.appliedActions.length > 0 && (
+                      <div className="flex flex-col gap-1 max-w-[85%]">
+                        {msg.appliedActions.map((act, idx) => (
+                          <span
+                            key={idx}
+                            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#CFEBF8]/75 border border-white/85 text-[11px] font-medium text-[#1E3A4C]"
+                          >
+                            <Check
+                              className="w-3 h-3 text-[#4AA3C2] shrink-0"
+                              strokeWidth={2.2}
+                            />
+                            <span className="truncate">{act.label}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* モデル応答に対するワンタップ保存・予定＆しおり登録アクション */}
+                    {msg.role === 'model' && !hasApplied && (
+                      <div className="flex flex-wrap items-center gap-1.5 max-w-[85%]">
+                        {isPlanCandidate && (
+                          <button
+                            type="button"
+                            disabled={sending}
+                            onClick={() =>
+                              void sendMessage(
+                                'このプランで予定の登録とタイムスケジュール付きしおりの作成をお願いします'
+                              )
+                            }
+                            className="liquid-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium cursor-pointer"
+                          >
+                            <CalendarPlus
+                              className="w-3 h-3 shrink-0"
+                              strokeWidth={1.75}
+                            />
+                            <span>このプランで予定としおりを作成</span>
+                          </button>
+                        )}
+
+                        {isSavedManually ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#CFEBF8]/70 border border-white/85 text-[10.5px] font-medium text-[#2B7894]">
+                            <Check className="w-3 h-3" strokeWidth={2.2} />
+                            <span>ノートに保存済み</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={savingNoteMsgId === msg.id}
+                            onClick={() =>
+                              void handleSaveReplyToNote(msg, prevUserText)
+                            }
+                            className="liquid-pill inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-medium text-[#476B80] hover:text-[#1E3A4C] cursor-pointer disabled:opacity-50"
+                          >
+                            <FilePlus2
+                              className="w-3 h-3 text-[#4AA3C2] shrink-0"
+                              strokeWidth={1.75}
+                            />
+                            <span>
+                              {savingNoteMsgId === msg.id
+                                ? '保存中...'
+                                : 'ノートに保存'}
+                            </span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
 
               {sending && (
                 <div className="flex justify-start">

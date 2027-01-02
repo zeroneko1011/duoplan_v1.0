@@ -28,6 +28,7 @@ import { useAuth } from './hooks/useAuth';
 import { useBiometricLock } from './hooks/useBiometricLock';
 import { useFirestoreBoard } from './hooks/useFirestoreBoard';
 import { isFirebaseConfigured } from './lib/firebase';
+import { buildGeminiBoardContext } from './lib/geminiContext';
 import type { TabKey } from './types/board';
 
 const CalendarPage = lazy(() =>
@@ -167,50 +168,18 @@ export function App() {
     [items]
   );
 
-  const geminiBoardContext = useMemo(() => {
-    const today = new Date();
-    const todayLabel = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    const lines: string[] = [`今日の日付: ${todayLabel}`];
-
-    if (anniversary?.date) {
-      lines.push(`記念日（${anniversary.label}）: ${anniversary.date}`);
-    }
-
-    const upcoming = events
-      .filter((ev) => {
-        const d = getDaysDiff(ev.date);
-        return d === null || d >= 0;
-      })
-      .sort((a, b) => a.date.localeCompare(b.date))
-      .slice(0, 6);
-    if (upcoming.length > 0) {
-      lines.push(
-        `これからの予定:\n${upcoming
-          .map((e) => `- ${e.date} ${e.title}${e.memo ? `（${e.memo}）` : ''}`)
-          .join('\n')}`
-      );
-    }
-
-    const openItems = items.filter((i) => !i.done).slice(0, 25);
-    if (openItems.length > 0) {
-      lines.push(
-        `未完了のやりたいこと・欲しいものリスト:\n${openItems
-          .map((i) => `- [${i.category}/優先度:${i.priority}] ${i.title}`)
-          .join('\n')}`
-      );
-    }
-
-    if (notes.length > 0) {
-      lines.push(
-        `共有ノートタイトル:\n${notes
-          .slice(0, 10)
-          .map((n) => `- ${n.title}`)
-          .join('\n')}`
-      );
-    }
-
-    return lines.join('\n\n');
-  }, [anniversary, events, items, notes]);
+  const geminiBoardContext = useMemo(
+    () =>
+      buildGeminiBoardContext({
+        anniversary,
+        events,
+        items,
+        notes,
+        memories,
+        pillTracker,
+      }),
+    [anniversary, events, items, notes, memories, pillTracker]
+  );
 
   const handleTabChange = (nextTab: TabKey) => {
     setActiveTab(nextTab);

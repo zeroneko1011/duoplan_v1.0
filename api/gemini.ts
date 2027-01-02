@@ -151,7 +151,7 @@ const DUOPLAN_TOOLS = [
       {
         name: 'add_note',
         description:
-          'DuoPlanの共有ノートを新規作成します。持ち物リストや旅行しおり・メモの保存を頼まれたらこの関数を呼び出してください。',
+          'DuoPlanの共有ノートを新規作成します。持ち物リストや旅行しおり・今月の振り返りメモの保存を頼まれたらこの関数を呼び出してください。',
         parameters: {
           type: 'OBJECT',
           properties: {
@@ -166,6 +166,54 @@ const DUOPLAN_TOOLS = [
             url: { type: 'STRING', description: '関連URL（任意）' },
           },
           required: ['title', 'body'],
+        },
+      },
+      {
+        name: 'create_date_plan',
+        description:
+          'デートプランを「予定」への登録と「タイムスケジュール付きしおり（ノート）」の作成を同時に実行します。ユーザーが提案したデートプランを気に入って登録・しおり作成を頼んだときに呼び出してください。',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            title: {
+              type: 'STRING',
+              description: '予定のタイトル（40文字以内）',
+            },
+            date: {
+              type: 'STRING',
+              description: '予定日（必ず YYYY-MM-DD 形式。今日の日付を基準に算出）',
+            },
+            eventMemo: {
+              type: 'STRING',
+              description: '予定欄に表示する簡潔なメモ（120文字以内）',
+            },
+            emoji: {
+              type: 'STRING',
+              enum: [
+                'calendar',
+                'heart',
+                'cake',
+                'plane',
+                'utensils',
+                'film',
+                'compass',
+                'snowflake',
+              ],
+              description: '予定に合うアイコン種別',
+            },
+            itineraryTitle: {
+              type: 'STRING',
+              description:
+                'しおりノートのタイトル（50文字以内。省略時は「{title} しおり」）',
+            },
+            itineraryBody: {
+              type: 'STRING',
+              description:
+                'タイムスケジュール・立ち寄りスポット・休憩や体調配慮のポイントを含むしおり本文（1000文字以内）',
+            },
+            url: { type: 'STRING', description: '関連URL（任意）' },
+          },
+          required: ['title', 'date', 'itineraryBody'],
         },
       },
     ],
@@ -319,6 +367,37 @@ function parseActions(parts: GeminiPart[]): DuoPlanAction[] {
           url: typeof args.url === 'string' ? args.url.trim() : '',
         });
       }
+    } else if (fc.name === 'create_date_plan') {
+      const title = typeof args.title === 'string' ? args.title.trim() : '';
+      const date = typeof args.date === 'string' ? args.date.trim() : '';
+      const itineraryBody =
+        typeof args.itineraryBody === 'string' ? args.itineraryBody.trim() : '';
+      if (title && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        const rawIcon = typeof args.emoji === 'string' ? args.emoji.trim() : '';
+        actions.push({
+          type: 'add_event',
+          title: title.slice(0, 40),
+          date,
+          memo:
+            typeof args.eventMemo === 'string'
+              ? args.eventMemo.trim().slice(0, 120)
+              : '',
+          emoji: VALID_EVENT_ICONS.has(rawIcon) ? rawIcon : 'compass',
+        });
+        if (itineraryBody) {
+          const rawNoteTitle =
+            typeof args.itineraryTitle === 'string' && args.itineraryTitle.trim()
+              ? args.itineraryTitle.trim()
+              : `${title} しおり`;
+          actions.push({
+            type: 'add_note',
+            title: rawNoteTitle.slice(0, 50),
+            body: itineraryBody.slice(0, 1000),
+            tag: 'trip',
+            url: typeof args.url === 'string' ? args.url.trim() : '',
+          });
+        }
+      }
     }
   }
 
@@ -361,7 +440,7 @@ async function callGeminiModel(
         })),
         generationConfig: {
           temperature: 0.7,
-          maxOutputTokens: 1024,
+          maxOutputTokens: 1536,
         },
       }),
     }
@@ -426,15 +505,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const contextText =
-    typeof payload.context === 'string' ? payload.context.slice(0, 3000) : '';
+    typeof payload.context === 'string' ? payload.context.slice(0, 4500) : '';
 
   const systemInstruction = [
     'あなたはカップル向けアプリ「DuoPlan」に組み込まれた専属アシスタント Gemini です。',
     '丁寧で落ち着いた自然な日本語で、簡潔かつ具体的に回答してください。',
-    '絵文字は使わず、見やすい改行や箇条書きを使って答えてください。',
+    '絵文字は一切使わず、見やすい改行や箇条書きを使って答えてください。',
+    '【体調・周期情報への配慮と医療免責】',
+    '- コンテキストに周期フェーズ・PMS目安・生理予定・最近の体調記録がある場合は、デートプランの負荷調整（移動を少なくする、屋内やカフェ中心にする、休憩を挟む、温かい飲み物を提案するなど）にさりげなく活かしてください。',
+    '- 医療上の診断、症状の原因断定、治療や服薬の指示は一切行わないでください。医療的な判断が必要な話題では産婦人科など専門機関への相談を静かに案内してください。',
+    '【デートプラン提案としおり作成】',
+    '- 週末のデートプランを求められたら、空き日程・未完了リスト・体調や周期目安を踏まえた具体的なタイムスケジュール案を提案し、最後に「このプランで予定登録としおり作成を行いますか？」と簡潔に添えてください。',
+    '- ユーザーがプランを気に入って登録・しおり作成を依頼したら、必ず create_date_plan（または add_event と add_note）を呼び出してください。',
+    '【今月の振り返りまとめ】',
+    '- 今月の振り返りを求められたら、誇張した表現やAIらしい定型挨拶を避け、ふたりのデート記録や完了したリストをもとに静かで温かい日本語の振り返りメモを作成してください。',
     '【操作ツールについて】',
-    '- 予定の追加・リスト項目の追加・共有ノートの作成を頼まれた場合は、必ず対応する関数（add_event / add_wish_item / add_note）を呼び出してください。',
-    '- 関数を呼び出さずに「追加しました」「登録しました」と答えてはいけません。',
+    '- 予定の追加・リスト項目の追加・共有ノートの作成・デートプランの予定＆しおり作成を頼まれた場合は、必ず対応する関数（add_event / add_wish_item / add_note / create_date_plan）を呼び出してください。',
+    '- 関数を呼び出さずに「追加しました」「登録しました」「保存しました」と答えてはいけません。',
     '- 予定や項目の削除・編集などツールがない操作を頼まれた場合は、アプリ画面から直接操作するよう丁寧に案内してください。',
     contextText
       ? `\n以下は現在 DuoPlan に登録されているふたりの情報です。質問に関連する場合のみ自然に参考にしてください。\n${contextText}`

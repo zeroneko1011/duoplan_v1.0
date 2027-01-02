@@ -3,6 +3,7 @@ import { ArrowUp, Check, Loader2, RotateCcw, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { Category, NoteTag, Priority } from '../types/board';
 import type { EventInput, NoteInput } from '../hooks/useFirestoreBoard';
+import { GeminiSparkIcon } from './BoardIcons';
 
 export type GeminiActionResult = {
   label: string;
@@ -59,33 +60,6 @@ const QUICK_PROMPTS = [
   '今週末の土曜日にカフェデートの予定を追加して',
   '旅行の持ち物リストを作ってノートに保存して',
 ] as const;
-
-export function GeminiSparkIcon({
-  className = 'w-4 h-4',
-}: {
-  className?: string;
-}) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      className={className}
-      aria-hidden="true"
-    >
-      <defs>
-        <linearGradient id="geminiSparkGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#4AA3C2" />
-          <stop offset="55%" stopColor="#5D8CE0" />
-          <stop offset="100%" stopColor="#9A7CE8" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M12 2.5C12.9 7.8 16.2 11.1 21.5 12C16.2 12.9 12.9 16.2 12 21.5C11.1 16.2 7.8 12.9 2.5 12C7.8 11.1 11.1 7.8 12 2.5Z"
-        fill="url(#geminiSparkGrad)"
-      />
-    </svg>
-  );
-}
 
 export function GeminiSheet({
   open,

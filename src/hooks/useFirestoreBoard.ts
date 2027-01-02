@@ -28,6 +28,7 @@ import type {
   PillType,
   Priority,
   SharedNote,
+  TabKey,
   UserProfile,
   WishItem,
 } from '../types/board';
@@ -1024,6 +1025,25 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
       !memoriesLoaded ||
       !notesLoaded);
 
+  const tabReady: Record<TabKey, boolean> = useMemo(
+    () => ({
+      home: !enabled || (configLoaded && eventsLoaded && profilesLoaded),
+      calendar: !enabled || (configLoaded && eventsLoaded),
+      list: !enabled || itemsLoaded,
+      memories: !enabled || memoriesLoaded,
+      notes: !enabled || notesLoaded,
+    }),
+    [
+      enabled,
+      configLoaded,
+      eventsLoaded,
+      profilesLoaded,
+      itemsLoaded,
+      memoriesLoaded,
+      notesLoaded,
+    ]
+  );
+
   const isSaving = pendingWrites > 0;
 
   return {
@@ -1036,6 +1056,7 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
     myProfile,
     partnerProfile,
     loading,
+    tabReady,
     isSaving,
     toast,
     error,

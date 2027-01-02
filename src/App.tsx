@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
@@ -18,25 +18,39 @@ import { AuthScreen } from './components/AuthScreen';
 import { LockScreen } from './components/LockScreen';
 import { BottomTabBar } from './components/BottomTabBar';
 import { BoardSkeleton } from './components/BoardSkeleton';
-import {
-  GeminiSheet,
-  GeminiSparkIcon,
-  type GeminiMessage,
-} from './components/GeminiSheet';
 import { ProfileSection } from './components/ProfileSection';
 import { AnniversaryCard } from './components/AnniversaryCard';
 import { PillHomeCard } from './components/PillHomeCard';
-import { CalendarPage } from './components/CalendarPage';
-import { WishListSection } from './components/WishListSection';
-import { RouletteSection } from './components/RouletteSection';
-import { MemoriesPage } from './components/MemoriesPage';
-import { NotesPage } from './components/NotesPage';
-import { EventIcon } from './components/BoardIcons';
+import { EventIcon, GeminiSparkIcon } from './components/BoardIcons';
+import type { GeminiMessage } from './components/GeminiSheet';
 import { useAuth } from './hooks/useAuth';
 import { useBiometricLock } from './hooks/useBiometricLock';
 import { useFirestoreBoard } from './hooks/useFirestoreBoard';
 import { isFirebaseConfigured } from './lib/firebase';
 import type { TabKey } from './types/board';
+
+const CalendarPage = lazy(() =>
+  import('./components/CalendarPage').then((m) => ({ default: m.CalendarPage }))
+);
+const WishListSection = lazy(() =>
+  import('./components/WishListSection').then((m) => ({
+    default: m.WishListSection,
+  }))
+);
+const RouletteSection = lazy(() =>
+  import('./components/RouletteSection').then((m) => ({
+    default: m.RouletteSection,
+  }))
+);
+const MemoriesPage = lazy(() =>
+  import('./components/MemoriesPage').then((m) => ({ default: m.MemoriesPage }))
+);
+const NotesPage = lazy(() =>
+  import('./components/NotesPage').then((m) => ({ default: m.NotesPage }))
+);
+const GeminiSheet = lazy(() =>
+  import('./components/GeminiSheet').then((m) => ({ default: m.GeminiSheet }))
+);
 
 function getDaysDiff(dateStr: string): number | null {
   const parts = dateStr.split('-').map(Number);
@@ -97,6 +111,7 @@ export function App() {
     myProfile,
     partnerProfile,
     loading: boardLoading,
+    tabReady,
     isSaving,
     toast,
     error: boardError,
@@ -207,6 +222,19 @@ export function App() {
   const isMainAppVisible =
     isFirebaseConfigured && !authLoading && Boolean(user) && isAllowed && !isLocked;
 
+  // ホーム描画後のアイドル時に他タブのチャンクを静かにプリロード
+  useEffect(() => {
+    if (!isMainAppVisible || !tabReady.home) return;
+    const timer = window.setTimeout(() => {
+      void import('./components/CalendarPage');
+      void import('./components/WishListSection');
+      void import('./components/RouletteSection');
+      void import('./components/MemoriesPage');
+      void import('./components/NotesPage');
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [isMainAppVisible, tabReady.home]);
+
   const renderContent = () => {
     if (!isFirebaseConfigured) {
       return <AuthScreen mode="unconfigured" />;
@@ -251,11 +279,11 @@ export function App() {
           </div>
         )}
 
-        {/* Firestore 初回読み込み中はスケルトン表示 */}
-        {boardLoading ? (
+        {/* 現在タブに必要なデータ未到達時のみスケルトン表示 */}
+        {!tabReady[activeTab] ? (
           <BoardSkeleton activeTab={activeTab} />
         ) : (
-          <>
+          <Suspense fallback={<BoardSkeleton activeTab={activeTab} />}>
         {/* タブ1: ホーム */}
         {activeTab === 'home' && (
           <div className="space-y-5">
@@ -455,7 +483,7 @@ export function App() {
             onDelete={deleteNote}
           />
         )}
-          </>
+          </Suspense>
         )}
       </div>
     );
@@ -678,18 +706,20 @@ export function App() {
         <BottomTabBar activeTab={activeTab} onChange={handleTabChange} />
       )}
 
-      {isMainAppVisible && user && (
-        <GeminiSheet
-          open={showGemini}
-          user={user}
-          boardContext={geminiBoardContext}
-          messages={geminiMessages}
-          onMessagesChange={setGeminiMessages}
-          onAddEvent={addEvent}
-          onAddItem={addItem}
-          onAddNote={addNote}
-          onClose={() => setShowGemini(false)}
-        />
+      {isMainAppVisible && user && showGemini && (
+        <Suspense fallback={null}>
+          <GeminiSheet
+            open={showGemini}
+            user={user}
+            boardContext={geminiBoardContext}
+            messages={geminiMessages}
+            onMessagesChange={setGeminiMessages}
+            onAddEvent={addEvent}
+            onAddItem={addItem}
+            onAddNote={addNote}
+            onClose={() => setShowGemini(false)}
+          />
+        </Suspense>
       )}
     </div>
   );

@@ -52,6 +52,8 @@ function formatAuthError(error: unknown): AuthErrorDetail {
   };
 }
 
+const REDIRECT_PENDING_KEY = 'duoplan:redirect-pending';
+
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(() => auth !== null);
@@ -64,6 +66,26 @@ export function useAuth() {
       return;
     }
 
+    let hasPendingRedirect = false;
+    try {
+      hasPendingRedirect =
+        sessionStorage.getItem(REDIRECT_PENDING_KEY) === '1';
+      if (hasPendingRedirect) {
+        sessionStorage.removeItem(REDIRECT_PENDING_KEY);
+      }
+    } catch {
+      hasPendingRedirect = false;
+    }
+
+    // 通常リロード時は getRedirectResult のネットワーク待機をスキップして即時復元
+    if (!hasPendingRedirect) {
+      const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+        setUser(nextUser);
+        setLoading(false);
+      });
+      return () => unsubscribe();
+    }
+
     let authReady = false;
     let redirectReady = false;
     const finishIfReady = () => {
@@ -72,7 +94,6 @@ export function useAuth() {
       }
     };
 
-    // リダイレクトログインの完了を待ってからローディングを解除
     void getRedirectResult(auth)
       .then((result) => {
         if (result?.user) {
@@ -107,8 +128,18 @@ export function useAuth() {
     const runRedirect = async () => {
       if (!auth) return;
       try {
+        try {
+          sessionStorage.setItem(REDIRECT_PENDING_KEY, '1');
+        } catch {
+          // ignore storage errors
+        }
         await signInWithRedirect(auth, googleProvider);
       } catch (redirectErr) {
+        try {
+          sessionStorage.removeItem(REDIRECT_PENDING_KEY);
+        } catch {
+          // ignore storage errors
+        }
         console.error('[DuoPlan Redirect Auth Error]', redirectErr);
         setAuthError(formatAuthError(redirectErr));
         setSigningIn(false);

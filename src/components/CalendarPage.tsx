@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import {
   Activity,
   CalendarDays,
+  CalendarPlus,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -33,6 +34,7 @@ import {
   getPredictedPeriodDatesInRange,
   hasDailyHealthContent,
 } from '../lib/pillCalc';
+import { downloadEventIcs } from '../lib/icsExport';
 import { EventIcon } from './BoardIcons';
 import { CountdownSection } from './CountdownSection';
 import { DailyHealthEditor } from './DailyHealthEditor';
@@ -597,21 +599,39 @@ export function CalendarPage({
               {selectedDayEvents.map((ev) => (
                 <div
                   key={ev.id}
-                  className="rounded-xl bg-white/70 border border-white/85 px-3 py-2 flex items-start gap-2.5"
+                  className="rounded-xl bg-white/70 border border-white/85 px-3 py-2 flex items-start justify-between gap-2"
                 >
-                  <span className="mt-0.5 text-[#4AA3C2] shrink-0">
-                    <EventIcon iconKey={ev.emoji} className="w-3.5 h-3.5" />
-                  </span>
-                  <div className="min-w-0">
-                    <p className="text-xs font-medium text-[#1E3A4C]">
-                      {ev.title}
-                    </p>
-                    {ev.memo && (
-                      <p className="text-[11px] text-[#5C7A8C] mt-0.5 break-words">
-                        {ev.memo}
+                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                    <span className="mt-0.5 text-[#4AA3C2] shrink-0">
+                      <EventIcon iconKey={ev.emoji} className="w-3.5 h-3.5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium text-[#1E3A4C] break-words">
+                        {ev.title}
                       </p>
-                    )}
+                      {ev.memo && (
+                        <p className="text-[11px] text-[#5C7A8C] mt-0.5 break-words">
+                          {ev.memo}
+                        </p>
+                      )}
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadEventIcs({
+                        id: ev.id,
+                        title: ev.title,
+                        date: ev.date,
+                        memo: ev.memo,
+                      })
+                    }
+                    title="カレンダーに追加"
+                    aria-label={`${ev.title}をカレンダーに追加`}
+                    className="p-1.5 rounded-lg text-[#5C7A8C] hover:text-[#4AA3C2] hover:bg-white/80 transition shrink-0 cursor-pointer"
+                  >
+                    <CalendarPlus className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  </button>
                 </div>
               ))}
             </div>

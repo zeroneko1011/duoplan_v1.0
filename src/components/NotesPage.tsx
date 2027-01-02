@@ -2,26 +2,52 @@ import { useMemo, useState, type FormEvent } from 'react';
 import {
   ExternalLink,
   FileText,
+  Luggage,
   Pencil,
   Pin,
   Plus,
   Search,
   Trash2,
+  Wallet,
 } from 'lucide-react';
 import {
   NOTE_TAG_LIST,
   NOTE_TAG_META,
+  type ExpenseRecord,
   type NoteTag,
+  type PackingTemplate,
   type SharedNote,
+  type UserProfile,
 } from '../types/board';
-import type { NoteInput } from '../hooks/useFirestoreBoard';
+import type { ExpenseInput, NoteInput } from '../hooks/useFirestoreBoard';
+import { ExpenseSplitSection } from './ExpenseSplitSection';
+import { PackingListSection } from './PackingListSection';
+
+type NotesSubTab = 'notes' | 'expenses' | 'packing';
 
 type NotesPageProps = {
   notes: SharedNote[];
+  expenseRecords: ExpenseRecord[];
+  packingTemplates: PackingTemplate[];
+  myProfile: UserProfile;
+  partnerProfile: UserProfile | null;
   onAdd: (input: NoteInput) => Promise<void>;
   onUpdate: (id: string, input: NoteInput) => Promise<void>;
   onTogglePin: (id: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
+  onAddExpense: (input: ExpenseInput) => Promise<void>;
+  onDeleteExpense: (id: string) => Promise<void>;
+  onSettleAllExpenses: () => Promise<void>;
+  onCreatePackingTemplate: (
+    title: string,
+    initialLabels?: string[]
+  ) => Promise<string | null>;
+  onRenamePackingTemplate: (templateId: string, title: string) => Promise<void>;
+  onDeletePackingTemplate: (templateId: string) => Promise<void>;
+  onAddPackingItem: (templateId: string, label: string) => Promise<void>;
+  onTogglePackingItem: (templateId: string, itemId: string) => Promise<void>;
+  onDeletePackingItem: (templateId: string, itemId: string) => Promise<void>;
+  onResetPackingChecks: (templateId: string) => Promise<void>;
 };
 
 function getSafeExternalUrl(raw: string): string | null {
@@ -160,11 +186,26 @@ function NoteForm({
 
 export function NotesPage({
   notes,
+  expenseRecords,
+  packingTemplates,
+  myProfile,
+  partnerProfile,
   onAdd,
   onUpdate,
   onTogglePin,
   onDelete,
+  onAddExpense,
+  onDeleteExpense,
+  onSettleAllExpenses,
+  onCreatePackingTemplate,
+  onRenamePackingTemplate,
+  onDeletePackingTemplate,
+  onAddPackingItem,
+  onTogglePackingItem,
+  onDeletePackingItem,
+  onResetPackingChecks,
 }: NotesPageProps) {
+  const [subTab, setSubTab] = useState<NotesSubTab>('notes');
   const [filter, setFilter] = useState<'all' | NoteTag>('all');
   const [queryText, setQueryText] = useState('');
   const [isAdding, setIsAdding] = useState(false);
@@ -188,7 +229,80 @@ export function NotesPage({
   }, [notes, filter, queryText]);
 
   return (
-    <section className="liquid-glass rounded-[28px] p-5 space-y-4">
+    <div className="space-y-4">
+      {/* ノートタブ内 3機能切替 Segmented Control */}
+      <div className="liquid-glass rounded-full p-1.5">
+        <div className="liquid-segment p-1 rounded-full grid grid-cols-3 gap-0.5">
+          <button
+            type="button"
+            onClick={() => setSubTab('notes')}
+            className={`py-2 px-2 rounded-full text-xs font-medium inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+              subTab === 'notes'
+                ? 'liquid-segment-active'
+                : 'text-[#5C7A8C] hover:text-[#1E3A4C]'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5 text-[#4AA3C2]" strokeWidth={1.75} />
+            <span>ノート</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('expenses')}
+            className={`py-2 px-2 rounded-full text-xs font-medium inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+              subTab === 'expenses'
+                ? 'liquid-segment-active'
+                : 'text-[#5C7A8C] hover:text-[#1E3A4C]'
+            }`}
+          >
+            <Wallet className="w-3.5 h-3.5 text-[#4AA3C2]" strokeWidth={1.75} />
+            <span>立て替え</span>
+            {expenseRecords.length > 0 && (
+              <span className="text-[10px] text-[#5C7A8C] tabular-nums">
+                {expenseRecords.length}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('packing')}
+            className={`py-2 px-2 rounded-full text-xs font-medium inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+              subTab === 'packing'
+                ? 'liquid-segment-active'
+                : 'text-[#5C7A8C] hover:text-[#1E3A4C]'
+            }`}
+          >
+            <Luggage className="w-3.5 h-3.5 text-[#4AA3C2]" strokeWidth={1.75} />
+            <span>持ち物</span>
+          </button>
+        </div>
+      </div>
+
+      {subTab === 'expenses' && (
+        <ExpenseSplitSection
+          records={expenseRecords}
+          myProfile={myProfile}
+          partnerProfile={partnerProfile}
+          onAdd={onAddExpense}
+          onDelete={onDeleteExpense}
+          onSettleAll={onSettleAllExpenses}
+        />
+      )}
+
+      {subTab === 'packing' && (
+        <PackingListSection
+          templates={packingTemplates}
+          onCreateTemplate={onCreatePackingTemplate}
+          onRenameTemplate={onRenamePackingTemplate}
+          onDeleteTemplate={onDeletePackingTemplate}
+          onAddItem={onAddPackingItem}
+          onToggleItem={onTogglePackingItem}
+          onDeleteItem={onDeletePackingItem}
+          onResetChecks={onResetPackingChecks}
+        />
+      )}
+
+      {subTab === 'notes' && (
+      <section className="liquid-glass rounded-[28px] p-5 space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <FileText className="w-4 h-4 text-[#4AA3C2]" strokeWidth={1.75} />
@@ -382,5 +496,7 @@ export function NotesPage({
         </div>
       )}
     </section>
+      )}
+    </div>
   );
 }

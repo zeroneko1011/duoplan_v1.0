@@ -105,6 +105,8 @@ export function App() {
   const {
     anniversary,
     pillTracker,
+    expenseRecords,
+    packingTemplates,
     events,
     items,
     memories,
@@ -140,6 +142,16 @@ export function App() {
     updateNote,
     toggleNotePin,
     deleteNote,
+    addExpense,
+    deleteExpense,
+    settleAllExpenses,
+    createPackingTemplate,
+    renamePackingTemplate,
+    deletePackingTemplate,
+    addPackingItem,
+    togglePackingItem,
+    deletePackingItem,
+    resetPackingChecks,
   } = useFirestoreBoard(canSync, user);
 
   const nextUpcomingEvent = useMemo(() => {
@@ -487,14 +499,28 @@ export function App() {
           />
         )}
 
-        {/* タブ5: ノート（共有ノート・しおり） */}
+        {/* タブ5: ノート（共有ノート・立て替え精算・持ち物リスト） */}
         {activeTab === 'notes' && (
           <NotesPage
             notes={notes}
+            expenseRecords={expenseRecords}
+            packingTemplates={packingTemplates}
+            myProfile={myProfile}
+            partnerProfile={partnerProfile}
             onAdd={addNote}
             onUpdate={updateNote}
             onTogglePin={toggleNotePin}
             onDelete={deleteNote}
+            onAddExpense={addExpense}
+            onDeleteExpense={deleteExpense}
+            onSettleAllExpenses={settleAllExpenses}
+            onCreatePackingTemplate={createPackingTemplate}
+            onRenamePackingTemplate={renamePackingTemplate}
+            onDeletePackingTemplate={deletePackingTemplate}
+            onAddPackingItem={addPackingItem}
+            onTogglePackingItem={togglePackingItem}
+            onDeletePackingItem={deletePackingItem}
+            onResetPackingChecks={resetPackingChecks}
           />
         )}
           </Suspense>

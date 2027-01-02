@@ -20,9 +20,13 @@ import type {
   CareRequestTag,
   Category,
   DailyHealthLog,
+  ExpenseRecord,
+  ExpenseSplitMode,
   HealthSymptom,
   MemoryEntry,
   NoteTag,
+  PackingItem,
+  PackingTemplate,
   PartnerReaction,
   PeriodCondition,
   PeriodRecord,
@@ -66,6 +70,14 @@ export type NoteInput = {
   body: string;
   tag: NoteTag;
   url: string;
+};
+
+export type ExpenseInput = {
+  title: string;
+  amount: number;
+  payerUid: string;
+  splitMode: ExpenseSplitMode;
+  date: string;
 };
 
 export type PillConfigInput = Omit<PillConfig, 'updatedAt'>;
@@ -332,6 +344,72 @@ function parsePartnerReaction(raw: unknown): PartnerReaction | null {
   };
 }
 
+function isValidExpenseSplitMode(value: unknown): value is ExpenseSplitMode {
+  return value === 'half' || value === 'full';
+}
+
+function parseExpenseRecords(raw: unknown): ExpenseRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const list: ExpenseRecord[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) continue;
+    const r = item as Record<string, unknown>;
+    if (
+      typeof r.id === 'string' &&
+      typeof r.title === 'string' &&
+      typeof r.amount === 'number' &&
+      Number.isFinite(r.amount) &&
+      r.amount > 0 &&
+      typeof r.payerUid === 'string' &&
+      r.payerUid
+    ) {
+      list.push({
+        id: r.id,
+        title: r.title.trim() || '立て替え',
+        amount: Math.round(r.amount),
+        payerUid: r.payerUid,
+        splitMode: isValidExpenseSplitMode(r.splitMode) ? r.splitMode : 'half',
+        date: typeof r.date === 'string' ? r.date : '',
+        createdAt: typeof r.createdAt === 'number' ? r.createdAt : 0,
+      });
+    }
+  }
+  list.sort((a, b) => b.createdAt - a.createdAt);
+  return list;
+}
+
+function parsePackingTemplates(raw: unknown): PackingTemplate[] {
+  if (!Array.isArray(raw)) return [];
+  const list: PackingTemplate[] = [];
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) continue;
+    const t = item as Record<string, unknown>;
+    if (typeof t.id !== 'string' || typeof t.title !== 'string') continue;
+    const items: PackingItem[] = [];
+    if (Array.isArray(t.items)) {
+      for (const sub of t.items) {
+        if (typeof sub !== 'object' || sub === null) continue;
+        const s = sub as Record<string, unknown>;
+        if (typeof s.id === 'string' && typeof s.label === 'string' && s.label.trim()) {
+          items.push({
+            id: s.id,
+            label: s.label.trim(),
+            checked: Boolean(s.checked),
+          });
+        }
+      }
+    }
+    list.push({
+      id: t.id,
+      title: t.title.trim() || '持ち物リスト',
+      items,
+      updatedAt: typeof t.updatedAt === 'number' ? t.updatedAt : 0,
+    });
+  }
+  list.sort((a, b) => b.updatedAt - a.updatedAt);
+  return list;
+}
+
 function createFallbackProfile(user: User | null): UserProfile {
   const defaultName = user?.displayName?.trim().split(/\s+/)[0] || '自分';
   const photo = user?.photoURL ?? '';
@@ -365,6 +443,8 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
   const [anniversary, setAnniversary] = useState<AnniversaryConfig | null>(null);
   const [pillTracker, setPillTracker] =
     useState<PillTrackerData>(EMPTY_PILL_TRACKER);
+  const [expenseRecords, setExpenseRecords] = useState<ExpenseRecord[]>([]);
+  const [packingTemplates, setPackingTemplates] = useState<PackingTemplate[]>([]);
   const [events, setEvents] = useState<BoardEvent[]>([]);
   const [items, setItems] = useState<WishItem[]>([]);
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
@@ -461,9 +541,13 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
             setAnniversary(null);
           }
           setPillTracker(parsePillTracker(data.pillTracker));
+          setExpenseRecords(parseExpenseRecords(data.expenseRecords));
+          setPackingTemplates(parsePackingTemplates(data.packingTemplates));
         } else {
           setAnniversary(null);
           setPillTracker(EMPTY_PILL_TRACKER);
+          setExpenseRecords([]);
+          setPackingTemplates([]);
         }
         setConfigLoaded(true);
       },
@@ -1321,6 +1405,217 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
     [runWrite]
   );
 
+  // 立て替え精算（app/config.expenseRecords に保存・firestore.rules 変更不要）
+  const addExpense = useCallback(
+    async (input: ExpenseInput) => {
+      if (!db) return;
+      const trimmedTitle = input.title.trim();
+      const amount = Math.round(Number(input.amount));
+      if (!trimmedTitle || !Number.isFinite(amount) || amount <= 0 || !input.payerUid) {
+        return;
+      }
+      const firestore = db;
+      const now = Date.now();
+      const nextList: ExpenseRecord[] = [
+        {
+          id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
+          title: trimmedTitle,
+          amount,
+          payerUid: input.payerUid,
+          splitMode: input.splitMode,
+          date: input.date,
+          createdAt: now,
+        },
+        ...expenseRecords,
+      ];
+      await runWrite(
+        async () => {
+          await setDoc(
+            doc(firestore, 'app', 'config'),
+            { expenseRecords: nextList },
+            { merge: true }
+          );
+        },
+        '立て替えを記録しました',
+        true
+      );
+    },
+    [expenseRecords, runWrite]
+  );
+
+  const deleteExpense = useCallback(
+    async (id: string) => {
+      if (!db) return;
+      const firestore = db;
+      const nextList = expenseRecords.filter((r) => r.id !== id);
+      await runWrite(async () => {
+        await setDoc(
+          doc(firestore, 'app', 'config'),
+          { expenseRecords: nextList },
+          { merge: true }
+        );
+      }, '立て替えを削除しました');
+    },
+    [expenseRecords, runWrite]
+  );
+
+  const settleAllExpenses = useCallback(async () => {
+    if (!db) return;
+    const firestore = db;
+    await runWrite(async () => {
+      await setDoc(
+        doc(firestore, 'app', 'config'),
+        { expenseRecords: [] },
+        { merge: true }
+      );
+    }, '精算完了としてリセットしました');
+  }, [runWrite]);
+
+  // 持ち物チェックリスト（app/config.packingTemplates に保存・firestore.rules 変更不要）
+  const savePackingTemplates = useCallback(
+    async (nextTemplates: PackingTemplate[], message: string, rethrow = false) => {
+      if (!db) return;
+      const firestore = db;
+      await runWrite(
+        async () => {
+          await setDoc(
+            doc(firestore, 'app', 'config'),
+            { packingTemplates: nextTemplates },
+            { merge: true }
+          );
+        },
+        message,
+        rethrow
+      );
+    },
+    [runWrite]
+  );
+
+  const createPackingTemplate = useCallback(
+    async (title: string, initialLabels: string[] = []): Promise<string | null> => {
+      const trimmed = title.trim();
+      if (!trimmed) return null;
+      const now = Date.now();
+      const id = `pack-${now}-${Math.random().toString(36).slice(2, 7)}`;
+      const items: PackingItem[] = initialLabels
+        .map((label) => label.trim())
+        .filter(Boolean)
+        .map((label, idx) => ({
+          id: `item-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
+          label,
+          checked: false,
+        }));
+      const nextTemplates: PackingTemplate[] = [
+        { id, title: trimmed, items, updatedAt: now },
+        ...packingTemplates,
+      ];
+      await savePackingTemplates(
+        nextTemplates,
+        '持ち物テンプレートを作成しました',
+        true
+      );
+      return id;
+    },
+    [packingTemplates, savePackingTemplates]
+  );
+
+  const renamePackingTemplate = useCallback(
+    async (templateId: string, title: string) => {
+      const trimmed = title.trim();
+      if (!trimmed) return;
+      const now = Date.now();
+      const nextTemplates = packingTemplates.map((t) =>
+        t.id === templateId ? { ...t, title: trimmed, updatedAt: now } : t
+      );
+      await savePackingTemplates(nextTemplates, 'テンプレート名を更新しました', true);
+    },
+    [packingTemplates, savePackingTemplates]
+  );
+
+  const deletePackingTemplate = useCallback(
+    async (templateId: string) => {
+      const nextTemplates = packingTemplates.filter((t) => t.id !== templateId);
+      await savePackingTemplates(nextTemplates, 'テンプレートを削除しました');
+    },
+    [packingTemplates, savePackingTemplates]
+  );
+
+  const addPackingItem = useCallback(
+    async (templateId: string, label: string) => {
+      const trimmed = label.trim();
+      if (!trimmed) return;
+      const now = Date.now();
+      const nextTemplates = packingTemplates.map((t) =>
+        t.id === templateId
+          ? {
+              ...t,
+              items: [
+                ...t.items,
+                {
+                  id: `item-${now}-${Math.random().toString(36).slice(2, 6)}`,
+                  label: trimmed,
+                  checked: false,
+                },
+              ],
+              updatedAt: now,
+            }
+          : t
+      );
+      await savePackingTemplates(nextTemplates, '持ち物を追加しました', true);
+    },
+    [packingTemplates, savePackingTemplates]
+  );
+
+  const togglePackingItem = useCallback(
+    async (templateId: string, itemId: string) => {
+      const nextTemplates = packingTemplates.map((t) =>
+        t.id === templateId
+          ? {
+              ...t,
+              items: t.items.map((item) =>
+                item.id === itemId ? { ...item, checked: !item.checked } : item
+              ),
+              updatedAt: Date.now(),
+            }
+          : t
+      );
+      await savePackingTemplates(nextTemplates, 'チェックを更新しました');
+    },
+    [packingTemplates, savePackingTemplates]
+  );
+
+  const deletePackingItem = useCallback(
+    async (templateId: string, itemId: string) => {
+      const nextTemplates = packingTemplates.map((t) =>
+        t.id === templateId
+          ? {
+              ...t,
+              items: t.items.filter((item) => item.id !== itemId),
+              updatedAt: Date.now(),
+            }
+          : t
+      );
+      await savePackingTemplates(nextTemplates, '持ち物を削除しました');
+    },
+    [packingTemplates, savePackingTemplates]
+  );
+
+  const resetPackingChecks = useCallback(
+    async (templateId: string) => {
+      const nextTemplates = packingTemplates.map((t) =>
+        t.id === templateId
+          ? {
+              ...t,
+              items: t.items.map((item) => ({ ...item, checked: false })),
+              updatedAt: Date.now(),
+            }
+          : t
+      );
+      await savePackingTemplates(nextTemplates, 'チェックをリセットしました');
+    },
+    [packingTemplates, savePackingTemplates]
+  );
+
   const loading =
     enabled &&
     (!configLoaded ||
@@ -1336,7 +1631,7 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
       calendar: !enabled || (configLoaded && eventsLoaded),
       list: !enabled || itemsLoaded,
       memories: !enabled || memoriesLoaded,
-      notes: !enabled || notesLoaded,
+      notes: !enabled || (notesLoaded && configLoaded),
     }),
     [
       enabled,
@@ -1354,6 +1649,8 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
   return {
     anniversary,
     pillTracker,
+    expenseRecords,
+    packingTemplates,
     events,
     items,
     memories,
@@ -1389,5 +1686,15 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
     updateNote,
     toggleNotePin,
     deleteNote,
+    addExpense,
+    deleteExpense,
+    settleAllExpenses,
+    createPackingTemplate,
+    renamePackingTemplate,
+    deletePackingTemplate,
+    addPackingItem,
+    togglePackingItem,
+    deletePackingItem,
+    resetPackingChecks,
   };
 }

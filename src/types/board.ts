@@ -632,3 +632,28 @@ export type PillTrackerData = {
   periodRecords: PeriodRecord[];
   dailyLogs: Record<string, DailyHealthLog>; // key: "YYYY-MM-DD"
 };
+
+export type ExpenseSplitMode = 'half' | 'full';
+
+export type ExpenseRecord = {
+  id: string;
+  title: string;
+  amount: number; // 円（正の整数）
+  payerUid: string;
+  splitMode: ExpenseSplitMode;
+  date: string; // "YYYY-MM-DD"
+  createdAt: number;
+};
+
+export type PackingItem = {
+  id: string;
+  label: string;
+  checked: boolean;
+};
+
+export type PackingTemplate = {
+  id: string;
+  title: string;
+  items: PackingItem[];
+  updatedAt: number;
+};

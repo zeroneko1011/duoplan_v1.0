@@ -1,7 +1,15 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Calendar, MessageSquare, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  Calendar,
+  CalendarPlus,
+  MessageSquare,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import { EVENT_ICON_OPTIONS, type BoardEvent } from '../types/board';
 import type { EventInput } from '../hooks/useFirestoreBoard';
+import { downloadEventIcs } from '../lib/icsExport';
 import { EventIcon, normalizeEventIconKey } from './BoardIcons';
 
 type CountdownSectionProps = {
@@ -285,6 +293,22 @@ export function CountdownSection({
           <div className="flex items-center gap-0.5">
             <button
               type="button"
+              onClick={() =>
+                downloadEventIcs({
+                  id: event.id,
+                  title: event.title,
+                  date: event.date,
+                  memo: event.memo,
+                })
+              }
+              title="カレンダーに追加"
+              aria-label={`${event.title}をカレンダーに追加`}
+              className="p-1.5 rounded-lg text-[#7D99AA] hover:text-[#4AA3C2] hover:bg-white/70 transition cursor-pointer"
+            >
+              <CalendarPlus className="w-3.5 h-3.5" strokeWidth={1.75} />
+            </button>
+            <button
+              type="button"
               onClick={() => handleOpenEdit(event.id)}
               title="編集"
               aria-label={`${event.title}を編集`}
@@ -386,6 +410,22 @@ export function CountdownSection({
                 </span>
 
                 <div className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadEventIcs({
+                        id: primaryEvent.event.id,
+                        title: primaryEvent.event.title,
+                        date: primaryEvent.event.date,
+                        memo: primaryEvent.event.memo,
+                      })
+                    }
+                    title="カレンダーに追加"
+                    aria-label={`${primaryEvent.event.title}をカレンダーに追加`}
+                    className="p-1.5 rounded-full text-[#7D99AA] hover:text-[#4AA3C2] hover:bg-white/75 transition cursor-pointer"
+                  >
+                    <CalendarPlus className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleOpenEdit(primaryEvent.event.id)}

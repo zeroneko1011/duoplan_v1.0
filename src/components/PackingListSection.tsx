@@ -413,7 +413,7 @@ export function PackingListSection({
                       className={`w-4.5 h-4.5 rounded-md flex items-center justify-center shrink-0 transition ${
                         item.checked
                           ? 'bg-[#4AA3C2] text-white'
-                          : 'bg-white border border-[#4AA3C2]/35'
+                          : 'bg-white/70 border border-[#4AA3C2]/45'
                       }`}
                     >
                       {item.checked && (

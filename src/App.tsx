@@ -6,13 +6,17 @@ import {
   Check,
   ChevronRight,
   Cloud,
+  Download,
   FileText,
   ListChecks,
   Loader2,
   Lock,
-  LockOpen,
   LogOut,
+  Monitor,
+  Moon,
   ScanFace,
+  Settings2,
+  Sun,
 } from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
 import { LockScreen } from './components/LockScreen';
@@ -27,6 +31,8 @@ import type { GeminiMessage } from './components/GeminiSheet';
 import { useAuth } from './hooks/useAuth';
 import { useBiometricLock } from './hooks/useBiometricLock';
 import { useFirestoreBoard } from './hooks/useFirestoreBoard';
+import { useThemeMode, type ThemeMode } from './hooks/useThemeMode';
+import { downloadBackupJson } from './lib/backupExport';
 import { isFirebaseConfigured } from './lib/firebase';
 import { buildGeminiBoardContext } from './lib/geminiContext';
 import type { TabKey } from './types/board';
@@ -73,9 +79,11 @@ function formatJapaneseDate(dateStr: string): string {
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabKey>('home');
-  const [showLockPanel, setShowLockPanel] = useState(false);
+  const [showSettingsPanel, setShowSettingsPanel] = useState(false);
   const [showGemini, setShowGemini] = useState(false);
   const [geminiMessages, setGeminiMessages] = useState<GeminiMessage[]>([]);
+
+  const { mode: themeMode, setMode: setThemeMode } = useThemeMode();
 
   const {
     user,
@@ -110,6 +118,7 @@ export function App() {
     packingTemplates,
     events,
     items,
+    profiles,
     memories,
     notes,
     myProfile,
@@ -119,6 +128,7 @@ export function App() {
     isSaving,
     toast,
     error: boardError,
+    notifyToast,
     saveAnniversary,
     savePillConfig,
     togglePillLog,
@@ -197,7 +207,23 @@ export function App() {
 
   const handleTogglePanel = () => {
     clearFeedback();
-    setShowLockPanel((prev) => !prev);
+    setShowSettingsPanel((prev) => !prev);
+  };
+
+  const handleDownloadBackup = () => {
+    downloadBackupJson({
+      anniversary,
+      pillTracker,
+      expenseRecords,
+      packingTemplates,
+      events,
+      items,
+      profiles,
+      memories,
+      notes,
+    });
+    setShowSettingsPanel(false);
+    notifyToast('バックアップを保存しました');
   };
 
   const handleLogoutFromLockScreen = () => {
@@ -503,12 +529,12 @@ export function App() {
       {/* Liquid Glass アンビエント・メッシュグラデーション背景 */}
       <div
         aria-hidden="true"
-        className="fixed inset-0 pointer-events-none overflow-hidden z-0 bg-[#F4FBFF]"
+        className="fixed inset-0 pointer-events-none overflow-hidden z-0 bg-[#F4FBFF] dark:bg-gradient-to-b dark:from-[#0A1520] dark:via-[#0D1C2B] dark:to-[#112233] transition-colors duration-300"
       >
-        <div className="absolute -top-24 -left-24 w-[380px] h-[380px] rounded-full bg-[#CFEBF8]/85 blur-[96px]" />
-        <div className="absolute top-[22%] -right-28 w-[340px] h-[340px] rounded-full bg-[#4AA3C2]/18 blur-[110px]" />
-        <div className="absolute top-[58%] -left-24 w-[360px] h-[360px] rounded-full bg-[#CFEBF8]/75 blur-[104px]" />
-        <div className="absolute -bottom-24 right-[-10%] w-[320px] h-[320px] rounded-full bg-[#4AA3C2]/14 blur-[100px]" />
+        <div className="absolute -top-24 -left-24 w-[380px] h-[380px] rounded-full bg-[#CFEBF8]/85 dark:bg-[#235474]/30 blur-[96px]" />
+        <div className="absolute top-[22%] -right-28 w-[340px] h-[340px] rounded-full bg-[#4AA3C2]/18 dark:bg-[#4AA3C2]/18 blur-[110px]" />
+        <div className="absolute top-[58%] -left-24 w-[360px] h-[360px] rounded-full bg-[#CFEBF8]/75 dark:bg-[#1B425E]/28 blur-[104px]" />
+        <div className="absolute -bottom-24 right-[-10%] w-[320px] h-[320px] rounded-full bg-[#4AA3C2]/14 dark:bg-[#3A8AA8]/16 blur-[100px]" />
       </div>
 
       {/* 固定ヘッダー */}
@@ -518,7 +544,7 @@ export function App() {
             <button
               type="button"
               onClick={() => {
-                setShowLockPanel(false);
+                setShowSettingsPanel(false);
                 handleTabChange('home');
               }}
               className="flex items-center gap-3 min-w-0 cursor-pointer"
@@ -537,7 +563,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => {
-                  setShowLockPanel(false);
+                  setShowSettingsPanel(false);
                   setShowGemini(true);
                 }}
                 title="Gemini に相談"
@@ -573,18 +599,21 @@ export function App() {
               <button
                 type="button"
                 onClick={handleTogglePanel}
-                title="生体認証ロック設定"
-                aria-label="生体認証ロック設定"
-                className={`liquid-pill p-2 rounded-full cursor-pointer ${
-                  showLockPanel || lockEnabled
+                title="設定（外観・ロック・バックアップ）"
+                aria-label="設定を開く"
+                aria-expanded={showSettingsPanel}
+                className={`liquid-pill relative p-2 rounded-full cursor-pointer ${
+                  showSettingsPanel || lockEnabled
                     ? 'text-[#4AA3C2] ring-1 ring-[#4AA3C2]/35'
                     : 'text-[#5C7A8C] hover:text-[#1E3A4C]'
                 }`}
               >
-                {lockEnabled ? (
-                  <Lock className="w-3.5 h-3.5" strokeWidth={1.75} />
-                ) : (
-                  <LockOpen className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <Settings2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                {lockEnabled && (
+                  <span
+                    aria-hidden="true"
+                    className="w-1.5 h-1.5 rounded-full bg-[#4AA3C2] absolute top-1 right-1"
+                  />
                 )}
               </button>
 
@@ -602,86 +631,160 @@ export function App() {
         </header>
       )}
 
-      {/* 固定ヘッダー直下の生体認証ロック設定パネル */}
-      {isMainAppVisible && showLockPanel && (
+      {/* 固定ヘッダー直下の設定パネル（外観モード・生体認証ロック・データバックアップ） */}
+      {isMainAppVisible && showSettingsPanel && (
         <>
           <div
             aria-hidden="true"
-            onClick={() => setShowLockPanel(false)}
+            onClick={() => setShowSettingsPanel(false)}
             className="fixed inset-0 z-30"
           />
           <div
             className="fixed inset-x-0 z-40 px-4 pointer-events-none"
             style={{ top: 'calc(env(safe-area-inset-top, 0px) + 4.125rem)' }}
           >
-            <section
-              className="liquid-glass max-w-md mx-auto rounded-[24px] p-4 space-y-3 pointer-events-auto"
-              style={{ background: 'rgba(248, 252, 255, 0.86)' }}
-            >
-              <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="liquid-surface w-9 h-9 rounded-2xl flex items-center justify-center text-[#4AA3C2] shrink-0">
-                    <ScanFace className="w-4 h-4" strokeWidth={1.75} />
+            <section className="liquid-glass liquid-sheet max-w-md mx-auto rounded-[24px] p-4 space-y-4 pointer-events-auto">
+              {/* 外観テーマ切替 */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[12.5px] font-semibold text-[#1E3A4C]">
+                    外観テーマ
+                  </p>
+                  <span className="text-[10.5px] text-[#5C7A8C]">
+                    {themeMode === 'system'
+                      ? 'システム連動'
+                      : themeMode === 'dark'
+                        ? 'ミッドナイト'
+                        : 'ライト'}
                   </span>
-                  <div className="min-w-0">
-                    <p className="text-[13px] font-semibold text-[#1E3A4C]">
-                      Face ID / Touch ID ロック
-                    </p>
-                    <p className="text-[11px] text-[#5C7A8C] mt-0.5">
-                      {isLockSupported === false
-                        ? 'この環境は生体認証に未対応です'
-                        : '起動時とバックグラウンド復帰時に生体認証を要求します'}
-                    </p>
-                  </div>
                 </div>
-
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={lockEnabled}
-                  disabled={
-                    lockBusy || (isLockSupported === false && !lockEnabled)
-                  }
-                  onClick={handleToggleLockSetting}
-                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                    lockEnabled ? 'bg-[#4AA3C2]' : 'bg-[#1E3A4C]/15'
-                  }`}
-                >
-                  <span
-                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition ${
-                      lockEnabled ? 'translate-x-6' : 'translate-x-1'
-                    }`}
-                  />
-                </button>
+                <div className="liquid-segment p-1 rounded-full grid grid-cols-3 gap-0.5">
+                  {(
+                    [
+                      { id: 'system', label: 'システム', Icon: Monitor },
+                      { id: 'light', label: 'ライト', Icon: Sun },
+                      { id: 'dark', label: 'ダーク', Icon: Moon },
+                    ] as { id: ThemeMode; label: string; Icon: typeof Sun }[]
+                  ).map(({ id, label, Icon }) => {
+                    const active = themeMode === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setThemeMode(id)}
+                        className={`py-1.5 px-2 rounded-full text-[11px] font-medium inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+                          active
+                            ? 'liquid-segment-active'
+                            : 'text-[#5C7A8C] hover:text-[#1E3A4C]'
+                        }`}
+                      >
+                        <Icon
+                          className={`w-3.5 h-3.5 ${
+                            active ? 'text-[#4AA3C2]' : ''
+                          }`}
+                          strokeWidth={1.75}
+                        />
+                        <span>{label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              {lockEnabled && isLockSupported && (
-                <div className="flex justify-end">
+              {/* Face ID / Touch ID ロック */}
+              <div className="pt-3 border-t border-white/60 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="liquid-surface w-9 h-9 rounded-2xl flex items-center justify-center text-[#4AA3C2] shrink-0">
+                      <ScanFace className="w-4 h-4" strokeWidth={1.75} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[12.5px] font-semibold text-[#1E3A4C]">
+                        Face ID / Touch ID ロック
+                      </p>
+                      <p className="text-[10.5px] text-[#5C7A8C] mt-0.5">
+                        {isLockSupported === false
+                          ? 'この環境は生体認証に未対応です'
+                          : '起動時とバックグラウンド復帰時に認証を要求'}
+                      </p>
+                    </div>
+                  </div>
+
                   <button
                     type="button"
-                    onClick={() => {
-                      setShowLockPanel(false);
-                      lockNow();
-                    }}
-                    className="liquid-pill inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium text-[#1E3A4C] cursor-pointer"
+                    role="switch"
+                    aria-checked={lockEnabled}
+                    disabled={
+                      lockBusy || (isLockSupported === false && !lockEnabled)
+                    }
+                    onClick={handleToggleLockSetting}
+                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                      lockEnabled ? 'bg-[#4AA3C2]' : 'bg-[#1E3A4C]/15'
+                    }`}
                   >
-                    <Lock className="w-3 h-3 text-[#4AA3C2]" strokeWidth={1.75} />
-                    <span>今すぐロック</span>
+                    <span
+                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition ${
+                        lockEnabled ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
                   </button>
                 </div>
-              )}
 
-              {lockFeedback && (
-                <div
-                  className={`rounded-2xl px-3.5 py-2.5 text-[11px] font-medium border ${
-                    lockFeedback.type === 'error'
-                      ? 'bg-rose-50/80 border-rose-200/80 text-rose-800'
-                      : 'bg-white/60 border-white/80 text-[#3B6B80]'
-                  }`}
-                >
-                  {lockFeedback.text}
+                {lockEnabled && isLockSupported && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSettingsPanel(false);
+                        lockNow();
+                      }}
+                      className="liquid-pill inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium text-[#1E3A4C] cursor-pointer"
+                    >
+                      <Lock
+                        className="w-3 h-3 text-[#4AA3C2]"
+                        strokeWidth={1.75}
+                      />
+                      <span>今すぐロック</span>
+                    </button>
+                  </div>
+                )}
+
+                {lockFeedback && (
+                  <div
+                    className={`rounded-2xl px-3.5 py-2.5 text-[11px] font-medium border ${
+                      lockFeedback.type === 'error'
+                        ? 'bg-rose-50/80 border-rose-200/80 text-rose-800'
+                        : 'bg-white/60 border-white/80 text-[#3B6B80]'
+                    }`}
+                  >
+                    {lockFeedback.text}
+                  </div>
+                )}
+              </div>
+
+              {/* データバックアップ（JSON） */}
+              <div className="pt-3 border-t border-white/60 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[12.5px] font-semibold text-[#1E3A4C]">
+                    データ管理
+                  </p>
+                  <span className="text-[10.5px] text-[#5C7A8C] tabular-nums">
+                    予定 {events.length} · 記録 {memories.length} · ノート{' '}
+                    {notes.length}
+                  </span>
                 </div>
-              )}
+                <button
+                  type="button"
+                  onClick={handleDownloadBackup}
+                  className="liquid-pill w-full py-2.5 px-3.5 rounded-2xl text-xs font-medium text-[#1E3A4C] inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Download
+                    className="w-3.5 h-3.5 text-[#4AA3C2]"
+                    strokeWidth={1.75}
+                  />
+                  <span>データをバックアップ（JSON）</span>
+                </button>
+              </div>
             </section>
           </div>
         </>

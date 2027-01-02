@@ -54,10 +54,7 @@ export function PillMissedGuideModal({
       />
 
       {/* Liquid Glass ローズシート */}
-      <div
-        className="liquid-glass-rose relative z-10 w-full max-w-md max-h-[82dvh] overflow-y-auto rounded-[28px] p-5 space-y-4"
-        style={{ background: 'rgba(255, 247, 250, 0.92)' }}
-      >
+      <div className="liquid-glass-rose liquid-sheet-rose relative z-10 w-full max-w-md max-h-[82dvh] overflow-y-auto rounded-[28px] p-5 space-y-4">
         <div className="flex items-start justify-between gap-2">
           <div className="space-y-0.5 min-w-0">
             <div className="flex items-center gap-1.5">

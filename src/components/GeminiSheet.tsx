@@ -289,10 +289,7 @@ export function GeminiSheet({
         aria-modal="true"
         aria-label="Gemini アシスタント"
         onClick={(e) => e.stopPropagation()}
-        className="liquid-glass w-full max-w-md h-[84dvh] sm:h-[640px] rounded-t-[32px] sm:rounded-[32px] flex flex-col overflow-hidden"
-        style={{
-          background: 'rgba(248, 252, 255, 0.84)',
-        }}
+        className="liquid-glass liquid-sheet w-full max-w-md h-[84dvh] sm:h-[640px] rounded-t-[32px] sm:rounded-[32px] flex flex-col overflow-hidden"
       >
         {/* シートヘッダー */}
         <div className="px-5 pt-4 pb-3.5 border-b border-white/75 flex items-center justify-between gap-2 shrink-0">

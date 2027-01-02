@@ -15,6 +15,33 @@
     <meta name="apple-mobile-web-app-title" content="DuoPlan" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem('duoplan:theme-mode') || 'system';
+          var isDark =
+            mode === 'dark' ||
+            (mode === 'system' &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+          root.dataset.theme = isDark ? 'dark' : 'light';
+          var themeMeta = document.querySelector('meta[name="theme-color"]');
+          if (themeMeta) {
+            themeMeta.setAttribute('content', isDark ? '#0A1520' : '#F4FBFF');
+          }
+          var statusMeta = document.querySelector(
+            'meta[name="apple-mobile-web-app-status-bar-style"]'
+          );
+          if (statusMeta) {
+            statusMeta.setAttribute(
+              'content',
+              isDark ? 'black-translucent' : 'default'
+            );
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="antialiased selection:bg-[#CFEBF8] selection:text-[#1E3A4C]">
     <div id="root"></div>

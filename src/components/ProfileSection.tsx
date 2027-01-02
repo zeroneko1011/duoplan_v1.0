@@ -109,7 +109,9 @@ function AvatarCircle({
   return (
     <div
       className={`${sizeClass} rounded-full overflow-hidden ring-1 ring-white/85 shadow-[0_2px_8px_-2px_rgba(30,58,76,0.14)] flex items-center justify-center shrink-0 ${
-        showImage ? 'bg-white/60' : `${AVATAR_BG_MAP[avatarBg]} text-[#1E3A4C]`
+        showImage
+          ? 'bg-white/60'
+          : `${AVATAR_BG_MAP[avatarBg]} avatar-symbol-circle text-[#1E3A4C]`
       }`}
     >
       {showImage ? (

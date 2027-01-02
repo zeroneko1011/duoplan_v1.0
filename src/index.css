@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   html {
@@ -362,4 +363,391 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+/* モーダル・ドロワー用の高透過度ガラスサーフェス */
+.liquid-sheet {
+  background: rgba(248, 252, 255, 0.88);
+}
+
+.liquid-sheet-rose {
+  background: rgba(255, 247, 250, 0.92);
+}
+
+/* =========================================================
+   ミッドナイト・グレイシア（ダークモード版 Liquid Glass）
+   ========================================================= */
+html.dark {
+  background-color: #0A1520;
+  color: #EAF5FC;
+  color-scheme: dark;
+}
+
+html.dark body {
+  background-color: #0A1520;
+  color: #EAF5FC;
+}
+
+html.dark ::selection {
+  background-color: rgba(74, 163, 194, 0.42);
+  color: #F4FBFF;
+}
+
+html.dark .liquid-header {
+  background: rgba(11, 23, 35, 0.76);
+  border-bottom-color: rgba(205, 236, 255, 0.14);
+  box-shadow:
+    inset 0 -1px 0 rgba(74, 163, 194, 0.14),
+    0 10px 28px -16px rgba(0, 6, 12, 0.65);
+}
+
+html.dark .liquid-glass {
+  background: linear-gradient(
+    180deg,
+    rgba(22, 41, 59, 0.62) 0%,
+    rgba(15, 30, 44, 0.56) 100%
+  );
+  border-color: rgba(205, 236, 255, 0.15);
+  box-shadow:
+    inset 0 1px 0 rgba(210, 240, 255, 0.16),
+    inset 0 -1px 0 rgba(74, 163, 194, 0.1),
+    0 22px 48px -22px rgba(0, 5, 12, 0.7),
+    0 4px 16px -4px rgba(10, 30, 48, 0.45);
+}
+
+html.dark .liquid-sheet {
+  background: rgba(14, 28, 42, 0.9);
+}
+
+html.dark .liquid-surface {
+  background: rgba(24, 45, 65, 0.52);
+  border-color: rgba(205, 236, 255, 0.12);
+  box-shadow:
+    inset 0 1px 0 rgba(210, 240, 255, 0.12),
+    0 4px 14px -6px rgba(0, 6, 14, 0.45);
+}
+
+html.dark .liquid-pill {
+  background: rgba(28, 52, 74, 0.64);
+  border-color: rgba(205, 236, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(210, 240, 255, 0.16),
+    0 4px 12px -4px rgba(0, 6, 14, 0.45);
+}
+
+html.dark .liquid-pill:hover {
+  background: rgba(39, 71, 99, 0.8);
+}
+
+html.dark .liquid-segment {
+  background: rgba(7, 16, 25, 0.55);
+  border-color: rgba(205, 236, 255, 0.11);
+  box-shadow: inset 0 1px 2px rgba(0, 5, 12, 0.35);
+}
+
+html.dark .liquid-segment-active {
+  background: rgba(38, 69, 96, 0.92);
+  color: #F0F9FF;
+  box-shadow:
+    inset 0 1px 0 rgba(210, 240, 255, 0.22),
+    0 2px 10px -2px rgba(0, 6, 14, 0.45);
+}
+
+html.dark .liquid-input {
+  background: rgba(11, 24, 37, 0.72);
+  border-color: rgba(114, 189, 214, 0.26);
+  color: #EAF5FC;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 6, 14, 0.35),
+    0 1px 0 rgba(205, 236, 255, 0.08);
+}
+
+html.dark .liquid-input::placeholder {
+  color: #7999AD;
+}
+
+html.dark .liquid-input:focus {
+  background: rgba(15, 32, 49, 0.9);
+  border-color: rgba(96, 186, 214, 0.68);
+  box-shadow:
+    0 0 0 3px rgba(74, 163, 194, 0.24),
+    inset 0 1px 0 rgba(210, 240, 255, 0.12);
+}
+
+html.dark .liquid-input option {
+  background-color: #102233;
+  color: #EAF5FC;
+}
+
+html.dark .liquid-btn-primary {
+  background: linear-gradient(180deg, #4EA9C8 0%, #3C92B0 100%);
+  border-color: rgba(210, 240, 255, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(210, 240, 255, 0.3),
+    0 10px 24px -10px rgba(74, 163, 194, 0.55);
+}
+
+html.dark .liquid-btn-dark {
+  background: linear-gradient(180deg, #2D5C7A 0%, #1F435A 100%);
+  border-color: rgba(205, 236, 255, 0.24);
+  box-shadow:
+    inset 0 1px 0 rgba(210, 240, 255, 0.22),
+    0 10px 24px -10px rgba(0, 6, 14, 0.65);
+}
+
+html.dark .glass-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(24, 45, 65, 0.55) 20%,
+    rgba(52, 88, 118, 0.55) 50%,
+    rgba(24, 45, 65, 0.55) 80%
+  );
+  background-size: 200% 100%;
+}
+
+html.dark .liquid-tabbar {
+  background: rgba(13, 27, 40, 0.78);
+  border-color: rgba(205, 236, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(210, 240, 255, 0.18),
+    inset 0 -1px 0 rgba(74, 163, 194, 0.14),
+    0 18px 40px -12px rgba(0, 5, 12, 0.75);
+}
+
+html.dark .tab-item-active {
+  background: rgba(39, 71, 99, 0.76);
+  box-shadow:
+    inset 0 1px 0 rgba(210, 240, 255, 0.22),
+    0 3px 10px -3px rgba(0, 6, 14, 0.45);
+}
+
+/* ダークローズ Liquid Glass（ピル・生理管理用） */
+html.dark .liquid-glass-rose {
+  background: linear-gradient(
+    180deg,
+    rgba(47, 27, 41, 0.66) 0%,
+    rgba(33, 19, 31, 0.58) 100%
+  );
+  border-color: rgba(244, 184, 206, 0.17);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 214, 229, 0.15),
+    inset 0 -1px 0 rgba(212, 114, 146, 0.14),
+    0 22px 48px -22px rgba(10, 2, 8, 0.72),
+    0 4px 16px -4px rgba(130, 58, 86, 0.22);
+}
+
+html.dark .liquid-sheet-rose {
+  background: rgba(37, 21, 33, 0.92);
+}
+
+html.dark .liquid-surface-rose {
+  background: rgba(54, 31, 47, 0.54);
+  border-color: rgba(244, 184, 206, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 214, 229, 0.12),
+    0 4px 14px -6px rgba(10, 2, 8, 0.45);
+}
+
+html.dark .liquid-input-rose {
+  background: rgba(28, 16, 25, 0.74);
+  border-color: rgba(223, 132, 162, 0.3);
+  color: #FCECF2;
+  box-shadow:
+    inset 0 1px 2px rgba(10, 2, 8, 0.35),
+    0 1px 0 rgba(255, 214, 229, 0.08);
+}
+
+html.dark .liquid-input-rose::placeholder {
+  color: #B48798;
+}
+
+html.dark .liquid-input-rose:focus {
+  background: rgba(38, 22, 34, 0.92);
+  border-color: rgba(223, 132, 162, 0.72);
+  box-shadow:
+    0 0 0 3px rgba(212, 114, 146, 0.24),
+    inset 0 1px 0 rgba(255, 214, 229, 0.12);
+}
+
+html.dark .liquid-input-rose option,
+html.dark .liquid-input-rose optgroup {
+  background-color: #261622;
+  color: #FCECF2;
+}
+
+html.dark .liquid-btn-rose {
+  background: linear-gradient(180deg, #CF6F90 0%, #B85879 100%);
+  border-color: rgba(255, 214, 229, 0.28);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 214, 229, 0.28),
+    0 10px 24px -10px rgba(212, 114, 146, 0.48);
+}
+
+/* ダークモード時の横断タイポグラフィ＆インラインサーフェストークン調整 */
+html.dark .text-\[\#1E3A4C\]:not(.avatar-symbol-circle) {
+  color: #EAF5FC;
+}
+
+html.dark .text-\[\#3E5E72\],
+html.dark .text-\[\#476B80\],
+html.dark .text-\[\#4E6D80\],
+html.dark .text-\[\#3F6378\],
+html.dark .text-\[\#3B6B80\] {
+  color: #BDD8E8;
+}
+
+html.dark .text-\[\#377B96\],
+html.dark .text-\[\#2B7894\],
+html.dark .text-\[\#2B6E88\] {
+  color: #82CFE8;
+}
+
+html.dark .text-\[\#5C7A8C\],
+html.dark .text-\[\#6D899B\] {
+  color: #93B2C5;
+}
+
+html.dark .text-\[\#7D99AA\],
+html.dark .text-\[\#8AA5B6\] {
+  color: #7997AA;
+}
+
+html.dark .hover\:text-\[\#1E3A4C\]:hover {
+  color: #FFFFFF;
+}
+
+html.dark .text-\[\#9E4463\],
+html.dark .text-\[\#8F3A58\],
+html.dark .text-\[\#B85275\],
+html.dark .text-\[\#C46182\] {
+  color: #F4B9CE;
+}
+
+html.dark .text-\[\#9E4463\]\/80 {
+  color: rgba(244, 185, 206, 0.85);
+}
+
+html.dark .text-\[\#8F5368\],
+html.dark .text-\[\#7E4C5E\],
+html.dark .text-\[\#6E4958\],
+html.dark .text-\[\#5E404D\] {
+  color: #DFB5C5;
+}
+
+html.dark .text-\[\#9E6E7F\],
+html.dark .text-\[\#B58F9E\] {
+  color: #BA8E9F;
+}
+
+html.dark .bg-white\/35 {
+  background-color: rgba(20, 38, 56, 0.38);
+}
+
+html.dark .bg-white\/40,
+html.dark .bg-white\/50,
+html.dark .bg-white\/55,
+html.dark .bg-white\/60,
+html.dark .bg-white\/65 {
+  background-color: rgba(25, 47, 68, 0.56);
+}
+
+html.dark .bg-white\/70,
+html.dark .bg-white\/75,
+html.dark .bg-white\/80,
+html.dark .bg-white\/85,
+html.dark .bg-white\/90 {
+  background-color: rgba(31, 57, 81, 0.72);
+}
+
+html.dark .hover\:bg-white\/35:hover,
+html.dark .hover\:bg-white\/50:hover,
+html.dark .hover\:bg-white\/60:hover,
+html.dark .hover\:bg-white\/70:hover,
+html.dark .hover\:bg-white\/75:hover,
+html.dark .hover\:bg-white\/80:hover,
+html.dark .hover\:bg-white\/85:hover,
+html.dark .hover\:bg-white\/90:hover,
+html.dark .hover\:bg-white:hover {
+  background-color: rgba(45, 79, 109, 0.78);
+}
+
+html.dark .border-white\/60,
+html.dark .border-white\/65,
+html.dark .border-white\/70,
+html.dark .border-white\/75,
+html.dark .border-white\/80,
+html.dark .border-white\/85,
+html.dark .border-white\/90 {
+  border-color: rgba(205, 236, 255, 0.14);
+}
+
+html.dark .ring-white\/80,
+html.dark .ring-white\/85,
+html.dark .ring-white\/90 {
+  --tw-ring-color: rgba(205, 236, 255, 0.24);
+}
+
+html.dark .bg-\[\#1E3A4C\]\/7,
+html.dark .bg-\[\#1E3A4C\]\/8,
+html.dark .bg-\[\#1E3A4C\]\/15 {
+  background-color: rgba(205, 236, 255, 0.14);
+}
+
+html.dark .bg-\[\#CFEBF8\]\/50,
+html.dark .bg-\[\#CFEBF8\]\/55,
+html.dark .bg-\[\#CFEBF8\]\/65,
+html.dark .bg-\[\#CFEBF8\]\/70,
+html.dark .bg-\[\#CFEBF8\]\/75,
+html.dark .bg-\[\#CFEBF8\]\/90 {
+  background-color: rgba(74, 163, 194, 0.24);
+}
+
+html.dark .bg-\[\#F7DDE6\],
+html.dark .bg-\[\#F7DDE6\]\/65,
+html.dark .bg-\[\#F7DDE6\]\/75,
+html.dark .bg-\[\#F7DDE6\]\/80,
+html.dark .bg-\[\#F7DDE6\]\/85,
+html.dark .bg-\[\#F7DDE6\]\/90,
+html.dark .bg-\[\#FCEBF1\]\/90 {
+  background-color: rgba(212, 114, 146, 0.24);
+}
+
+html.dark .hover\:bg-\[\#F7DDE6\]:hover {
+  background-color: rgba(212, 114, 146, 0.34);
+}
+
+html.dark .bg-\[\#FBF0F6\],
+html.dark .bg-\[\#FBF0F6\]\/85,
+html.dark .bg-\[\#FBF0F6\]\/90 {
+  background-color: rgba(198, 122, 153, 0.14);
+}
+
+html.dark .bg-\[\#D47292\]\/22,
+html.dark .bg-\[\#D47292\]\/25 {
+  background-color: rgba(212, 114, 146, 0.32);
+}
+
+html.dark .bg-rose-50\/80,
+html.dark .bg-rose-50\/85,
+html.dark .bg-rose-50\/90 {
+  background-color: rgba(110, 29, 54, 0.58);
+}
+
+html.dark .hover\:bg-rose-50\/70:hover,
+html.dark .hover\:bg-rose-50\/75:hover {
+  background-color: rgba(159, 43, 76, 0.35);
+}
+
+html.dark .border-rose-200\/80 {
+  border-color: rgba(244, 134, 165, 0.32);
+}
+
+html.dark .text-rose-800,
+html.dark .text-rose-700,
+html.dark .text-rose-700\/80 {
+  color: #FECDD3;
+}
+
+html.dark .hover\:text-rose-600:hover {
+  color: #FDA4AF;
 }

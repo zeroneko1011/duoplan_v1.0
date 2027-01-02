@@ -285,7 +285,7 @@ export function App() {
                 />
               )}
               <span>
-                {boardLoading ? '読込中' : isSaving ? '保存中' : '同期中'}
+                {boardLoading ? '読込中' : isSaving ? '保存中' : '同期済み'}
               </span>
             </span>
 
@@ -652,6 +652,9 @@ export function App() {
           boardContext={geminiBoardContext}
           messages={geminiMessages}
           onMessagesChange={setGeminiMessages}
+          onAddEvent={addEvent}
+          onAddItem={addItem}
+          onAddNote={addNote}
           onClose={() => setShowGemini(false)}
         />
       )}

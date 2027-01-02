@@ -29,6 +29,38 @@ type ModelInfo = {
   supportedGenerationMethods?: string[];
 };
 
+type GeminiFunctionCall = {
+  name?: string;
+  args?: Record<string, unknown>;
+};
+
+type GeminiPart = {
+  text?: string;
+  functionCall?: GeminiFunctionCall;
+};
+
+export type DuoPlanAction =
+  | {
+      type: 'add_event';
+      title: string;
+      date: string;
+      memo: string;
+      emoji: string;
+    }
+  | {
+      type: 'add_wish_item';
+      title: string;
+      category: 'eat' | 'go' | 'watch' | 'buy';
+      priority: 'high' | 'medium' | 'low';
+    }
+  | {
+      type: 'add_note';
+      title: string;
+      body: string;
+      tag: 'trip' | 'place' | 'preference' | 'memo';
+      url: string;
+    };
+
 const EXCLUDED_MODEL_PATTERNS = [
   'embedding',
   'tts',
@@ -44,6 +76,101 @@ const EXCLUDED_MODEL_PATTERNS = [
 ];
 
 const RETRYABLE_STATUSES = new Set([404, 429, 500, 502, 503, 504]);
+
+const VALID_EVENT_ICONS = new Set([
+  'calendar',
+  'heart',
+  'cake',
+  'plane',
+  'utensils',
+  'film',
+  'compass',
+  'snowflake',
+]);
+
+const VALID_CATEGORIES = new Set(['eat', 'go', 'watch', 'buy']);
+const VALID_PRIORITIES = new Set(['high', 'medium', 'low']);
+const VALID_NOTE_TAGS = new Set(['trip', 'place', 'preference', 'memo']);
+
+const DUOPLAN_TOOLS = [
+  {
+    functionDeclarations: [
+      {
+        name: 'add_event',
+        description:
+          'DuoPlanのカレンダーに新しい予定を追加します。ユーザーから予定の追加を頼まれたら必ずこの関数を呼び出してください。',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            title: { type: 'STRING', description: '予定のタイトル（40文字以内）' },
+            date: {
+              type: 'STRING',
+              description: '日付（必ず YYYY-MM-DD 形式。今日の日付を基準に算出）',
+            },
+            memo: { type: 'STRING', description: 'ひとことメモ（任意）' },
+            emoji: {
+              type: 'STRING',
+              enum: [
+                'calendar',
+                'heart',
+                'cake',
+                'plane',
+                'utensils',
+                'film',
+                'compass',
+                'snowflake',
+              ],
+              description: '予定に合うアイコン種別',
+            },
+          },
+          required: ['title', 'date'],
+        },
+      },
+      {
+        name: 'add_wish_item',
+        description:
+          'DuoPlanのやりたいこと・欲しいものリストに項目を追加します。ユーザーからリスト追加を頼まれたら必ずこの関数を呼び出してください。',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            title: { type: 'STRING', description: '追加する項目のタイトル' },
+            category: {
+              type: 'STRING',
+              enum: ['eat', 'go', 'watch', 'buy'],
+              description: 'eat=ごはん, go=おでかけ, watch=映画・動画, buy=欲しいもの',
+            },
+            priority: {
+              type: 'STRING',
+              enum: ['high', 'medium', 'low'],
+              description: '優先度（指定なければ medium）',
+            },
+          },
+          required: ['title', 'category'],
+        },
+      },
+      {
+        name: 'add_note',
+        description:
+          'DuoPlanの共有ノートを新規作成します。持ち物リストや旅行しおり・メモの保存を頼まれたらこの関数を呼び出してください。',
+        parameters: {
+          type: 'OBJECT',
+          properties: {
+            title: { type: 'STRING', description: 'ノートのタイトル' },
+            body: { type: 'STRING', description: 'ノートの本文' },
+            tag: {
+              type: 'STRING',
+              enum: ['trip', 'place', 'preference', 'memo'],
+              description:
+                'trip=旅行しおり, place=お店・URL, preference=好み・メモ, memo=その他',
+            },
+            url: { type: 'STRING', description: '関連URL（任意）' },
+          },
+          required: ['title', 'body'],
+        },
+      },
+    ],
+  },
+];
 
 let cachedModels: string[] = [];
 let cachedModelsAt = 0;
@@ -131,6 +258,87 @@ async function getAvailableModels(apiKey: string): Promise<string[]> {
   }
 }
 
+function parseActions(parts: GeminiPart[]): DuoPlanAction[] {
+  const actions: DuoPlanAction[] = [];
+
+  for (const part of parts) {
+    const fc = part.functionCall;
+    if (!fc?.name || !fc.args) continue;
+    const args = fc.args;
+
+    if (fc.name === 'add_event') {
+      const title = typeof args.title === 'string' ? args.title.trim() : '';
+      const date = typeof args.date === 'string' ? args.date.trim() : '';
+      if (title && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        const rawIcon = typeof args.emoji === 'string' ? args.emoji.trim() : '';
+        actions.push({
+          type: 'add_event',
+          title: title.slice(0, 40),
+          date,
+          memo:
+            typeof args.memo === 'string' ? args.memo.trim().slice(0, 120) : '',
+          emoji: VALID_EVENT_ICONS.has(rawIcon) ? rawIcon : 'calendar',
+        });
+      }
+    } else if (fc.name === 'add_wish_item') {
+      const title = typeof args.title === 'string' ? args.title.trim() : '';
+      const rawCat =
+        typeof args.category === 'string' ? args.category.trim() : 'eat';
+      const rawPrio =
+        typeof args.priority === 'string' ? args.priority.trim() : 'medium';
+      if (title) {
+        actions.push({
+          type: 'add_wish_item',
+          title: title.slice(0, 60),
+          category: (VALID_CATEGORIES.has(rawCat) ? rawCat : 'eat') as
+            | 'eat'
+            | 'go'
+            | 'watch'
+            | 'buy',
+          priority: (VALID_PRIORITIES.has(rawPrio) ? rawPrio : 'medium') as
+            | 'high'
+            | 'medium'
+            | 'low',
+        });
+      }
+    } else if (fc.name === 'add_note') {
+      const title = typeof args.title === 'string' ? args.title.trim() : '';
+      const body = typeof args.body === 'string' ? args.body.trim() : '';
+      const rawTag =
+        typeof args.tag === 'string' ? args.tag.trim() : 'memo';
+      if (title) {
+        actions.push({
+          type: 'add_note',
+          title: title.slice(0, 50),
+          body: body.slice(0, 1000),
+          tag: (VALID_NOTE_TAGS.has(rawTag) ? rawTag : 'memo') as
+            | 'trip'
+            | 'place'
+            | 'preference'
+            | 'memo',
+          url: typeof args.url === 'string' ? args.url.trim() : '',
+        });
+      }
+    }
+  }
+
+  return actions;
+}
+
+function summarizeActions(actions: DuoPlanAction[]): string {
+  return actions
+    .map((a) => {
+      if (a.type === 'add_event') {
+        return `予定「${a.title}」（${a.date}）を追加しました。`;
+      }
+      if (a.type === 'add_wish_item') {
+        return `リストに「${a.title}」を追加しました。`;
+      }
+      return `ノート「${a.title}」を保存しました。`;
+    })
+    .join('\n');
+}
+
 async function callGeminiModel(
   apiKey: string,
   model: string,
@@ -146,6 +354,7 @@ async function callGeminiModel(
         systemInstruction: {
           parts: [{ text: systemInstruction }],
         },
+        tools: DUOPLAN_TOOLS,
         contents: messages.map((m) => ({
           role: m.role,
           parts: [{ text: m.text }],
@@ -223,6 +432,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     'あなたはカップル向けアプリ「DuoPlan」に組み込まれた専属アシスタント Gemini です。',
     '丁寧で落ち着いた自然な日本語で、簡潔かつ具体的に回答してください。',
     '絵文字は使わず、見やすい改行や箇条書きを使って答えてください。',
+    '【操作ツールについて】',
+    '- 予定の追加・リスト項目の追加・共有ノートの作成を頼まれた場合は、必ず対応する関数（add_event / add_wish_item / add_note）を呼び出してください。',
+    '- 関数を呼び出さずに「追加しました」「登録しました」と答えてはいけません。',
+    '- 予定や項目の削除・編集などツールがない操作を頼まれた場合は、アプリ画面から直接操作するよう丁寧に案内してください。',
     contextText
       ? `\n以下は現在 DuoPlan に登録されているふたりの情報です。質問に関連する場合のみ自然に参考にしてください。\n${contextText}`
       : '',
@@ -284,25 +497,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const result = (await geminiResp.json()) as {
       candidates?: Array<{
         content?: {
-          parts?: Array<{ text?: string }>;
+          parts?: GeminiPart[];
         };
       }>;
     };
 
-    const replyText =
-      result.candidates?.[0]?.content?.parts
-        ?.map((p) => p.text ?? '')
-        .join('')
-        .trim() ?? '';
+    const parts = result.candidates?.[0]?.content?.parts ?? [];
+    const actions = parseActions(parts);
+    const rawText = parts
+      .map((p) => p.text ?? '')
+      .join('')
+      .trim();
 
-    if (!replyText) {
+    const replyText =
+      rawText || (actions.length > 0 ? summarizeActions(actions) : '');
+
+    if (!replyText && actions.length === 0) {
       res.status(502).json({
         error: '回答を生成できませんでした。表現を変えてもう一度お試しください。',
       });
       return;
     }
 
-    res.status(200).json({ reply: replyText, model: usedModel });
+    res.status(200).json({ reply: replyText, actions, model: usedModel });
   } catch (err) {
     console.error('[DuoPlan Gemini Unexpected Error]', err);
     res.status(500).json({

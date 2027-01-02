@@ -1,12 +1,41 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowUp, Loader2, RotateCcw, X } from 'lucide-react';
+import { ArrowUp, Check, Loader2, RotateCcw, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import type { Category, NoteTag, Priority } from '../types/board';
+import type { EventInput, NoteInput } from '../hooks/useFirestoreBoard';
+
+export type GeminiActionResult = {
+  label: string;
+};
 
 export type GeminiMessage = {
   id: string;
   role: 'user' | 'model';
   text: string;
+  appliedActions?: GeminiActionResult[];
 };
+
+type ServerAction =
+  | {
+      type: 'add_event';
+      title: string;
+      date: string;
+      memo: string;
+      emoji: string;
+    }
+  | {
+      type: 'add_wish_item';
+      title: string;
+      category: Category;
+      priority: Priority;
+    }
+  | {
+      type: 'add_note';
+      title: string;
+      body: string;
+      tag: NoteTag;
+      url: string;
+    };
 
 type GeminiSheetProps = {
   open: boolean;
@@ -14,17 +43,28 @@ type GeminiSheetProps = {
   boardContext: string;
   messages: GeminiMessage[];
   onMessagesChange: (next: GeminiMessage[]) => void;
+  onAddEvent: (input: EventInput) => Promise<void>;
+  onAddItem: (
+    title: string,
+    category: Category,
+    priority: Priority
+  ) => Promise<void>;
+  onAddNote: (input: NoteInput) => Promise<void>;
   onClose: () => void;
 };
 
 const QUICK_PROMPTS = [
   '次のデートのプランを提案して',
   '未完了リストから今日のおすすめを選んで',
-  '今週末にできるちょっとした楽しみを考えて',
-  '旅行の持ち物チェックリストを作って',
+  '今週末の土曜日にカフェデートの予定を追加して',
+  '旅行の持ち物リストを作ってノートに保存して',
 ] as const;
 
-export function GeminiSparkIcon({ className = 'w-4 h-4' }: { className?: string }) {
+export function GeminiSparkIcon({
+  className = 'w-4 h-4',
+}: {
+  className?: string;
+}) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -53,6 +93,9 @@ export function GeminiSheet({
   boardContext,
   messages,
   onMessagesChange,
+  onAddEvent,
+  onAddItem,
+  onAddNote,
   onClose,
 }: GeminiSheetProps) {
   const [input, setInput] = useState('');
@@ -66,6 +109,35 @@ export function GeminiSheet({
   }, [open, messages, sending]);
 
   if (!open) return null;
+
+  const executeActions = async (
+    actions: ServerAction[]
+  ): Promise<GeminiActionResult[]> => {
+    const results: GeminiActionResult[] = [];
+    for (const action of actions) {
+      if (action.type === 'add_event') {
+        await onAddEvent({
+          title: action.title,
+          date: action.date,
+          memo: action.memo,
+          emoji: action.emoji,
+        });
+        results.push({ label: `予定を追加: ${action.date} ${action.title}` });
+      } else if (action.type === 'add_wish_item') {
+        await onAddItem(action.title, action.category, action.priority);
+        results.push({ label: `リストに追加: ${action.title}` });
+      } else if (action.type === 'add_note') {
+        await onAddNote({
+          title: action.title,
+          body: action.body,
+          tag: action.tag,
+          url: action.url,
+        });
+        results.push({ label: `ノートを保存: ${action.title}` });
+      }
+    }
+    return results;
+  };
 
   const sendMessage = async (rawText: string) => {
     const trimmed = rawText.trim();
@@ -99,21 +171,31 @@ export function GeminiSheet({
       const contentType = resp.headers.get('content-type') ?? '';
       if (!contentType.includes('application/json')) {
         throw new Error(
-          'Gemini API に接続できませんでした。Vercel デプロイ環境（または vercel dev）でお試しください。'
+          'Gemini API に接続できませんでした。Vercel デプロイ環境でお試しください。'
         );
       }
 
-      const data = (await resp.json()) as { reply?: string; error?: string };
-      if (!resp.ok || !data.reply) {
+      const data = (await resp.json()) as {
+        reply?: string;
+        actions?: ServerAction[];
+        error?: string;
+      };
+      if (!resp.ok || (!data.reply && (!data.actions || data.actions.length === 0))) {
         throw new Error(data.error || '回答を取得できませんでした。');
       }
+
+      const appliedActions =
+        Array.isArray(data.actions) && data.actions.length > 0
+          ? await executeActions(data.actions)
+          : [];
 
       onMessagesChange([
         ...nextHistory,
         {
           id: `m-${Date.now()}`,
           role: 'model',
-          text: data.reply,
+          text: data.reply || '反映しました。',
+          appliedActions,
         },
       ]);
     } catch (err) {
@@ -158,7 +240,7 @@ export function GeminiSheet({
                 Gemini
               </h2>
               <p className="text-[10.5px] text-[#5C7A8C]">
-                予定・リストをもとに相談できます
+                相談や予定・リスト・ノートの追加ができます
               </p>
             </div>
           </div>
@@ -199,7 +281,7 @@ export function GeminiSheet({
                   ふたりの予定やリストについて相談できます
                 </p>
                 <p className="text-[11.5px] text-[#5C7A8C]">
-                  会話はこの画面を閉じ直すまで保持され、保存されません
+                  予定・リスト・ノートの追加もチャットから直接行えます
                 </p>
               </div>
 
@@ -221,9 +303,9 @@ export function GeminiSheet({
               {messages.map((msg) => (
                 <div
                   key={msg.id}
-                  className={`flex ${
-                    msg.role === 'user' ? 'justify-end' : 'justify-start'
-                  }`}
+                  className={`flex flex-col ${
+                    msg.role === 'user' ? 'items-end' : 'items-start'
+                  } gap-1.5`}
                 >
                   <div
                     className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-[13px] leading-relaxed whitespace-pre-wrap break-words ${
@@ -234,6 +316,23 @@ export function GeminiSheet({
                   >
                     {msg.text}
                   </div>
+
+                  {msg.appliedActions && msg.appliedActions.length > 0 && (
+                    <div className="flex flex-col gap-1 max-w-[85%]">
+                      {msg.appliedActions.map((act, idx) => (
+                        <span
+                          key={idx}
+                          className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#CFEBF8]/75 border border-white/85 text-[11px] font-medium text-[#1E3A4C]"
+                        >
+                          <Check
+                            className="w-3 h-3 text-[#4AA3C2] shrink-0"
+                            strokeWidth={2.2}
+                          />
+                          <span className="truncate">{act.label}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
               ))}
 
@@ -272,7 +371,7 @@ export function GeminiSheet({
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Gemini に相談する"
+            placeholder="相談や「◯月◯日に予定追加して」など"
             disabled={sending}
             className="liquid-input flex-1 min-w-0 px-4 py-2.5 rounded-full text-sm"
           />

@@ -20,11 +20,18 @@ import type {
   Category,
   MemoryEntry,
   NoteTag,
+  PeriodCondition,
+  PeriodRecord,
+  PillConfig,
+  PillLogEntry,
+  PillTrackerData,
+  PillType,
   Priority,
   SharedNote,
   UserProfile,
   WishItem,
 } from '../types/board';
+import { getCurrentTimeString } from '../lib/pillCalc';
 
 export type EventInput = {
   title: string;
@@ -50,10 +57,117 @@ export type NoteInput = {
   url: string;
 };
 
+export type PillConfigInput = Omit<PillConfig, 'updatedAt'>;
+
+export type PeriodRecordInput = {
+  startDate: string;
+  endDate: string;
+  condition: PeriodCondition;
+  note: string;
+};
+
 export type ToastNotice = {
   id: number;
   message: string;
 };
+
+const EMPTY_PILL_TRACKER: PillTrackerData = {
+  config: null,
+  pillLogs: {},
+  periodRecords: [],
+};
+
+function isValidPillType(value: unknown): value is PillType {
+  return (
+    value === '28_21_7' ||
+    value === '21_21_7' ||
+    value === '28_24_4' ||
+    value === 'custom'
+  );
+}
+
+function isValidPeriodCondition(value: unknown): value is PeriodCondition {
+  return (
+    value === 'good' ||
+    value === 'normal' ||
+    value === 'tired' ||
+    value === 'heavy'
+  );
+}
+
+function parsePillTracker(raw: unknown): PillTrackerData {
+  if (typeof raw !== 'object' || raw === null) return EMPTY_PILL_TRACKER;
+  const obj = raw as Record<string, unknown>;
+
+  let config: PillConfig | null = null;
+  if (typeof obj.config === 'object' && obj.config !== null) {
+    const c = obj.config as Record<string, unknown>;
+    if (typeof c.sheetStartDate === 'string' && c.sheetStartDate) {
+      config = {
+        pillType: isValidPillType(c.pillType) ? c.pillType : '28_21_7',
+        sheetStartDate: c.sheetStartDate,
+        activeDays:
+          typeof c.activeDays === 'number' && c.activeDays >= 1
+            ? c.activeDays
+            : 21,
+        breakDays:
+          typeof c.breakDays === 'number' && c.breakDays >= 0
+            ? c.breakDays
+            : 7,
+        isPlacebo: typeof c.isPlacebo === 'boolean' ? c.isPlacebo : true,
+        periodOffsetDays:
+          typeof c.periodOffsetDays === 'number' && c.periodOffsetDays >= 0
+            ? c.periodOffsetDays
+            : 2,
+        periodDurationDays:
+          typeof c.periodDurationDays === 'number' && c.periodDurationDays >= 1
+            ? c.periodDurationDays
+            : 5,
+        updatedAt: typeof c.updatedAt === 'number' ? c.updatedAt : 0,
+      };
+    }
+  }
+
+  const pillLogs: Record<string, PillLogEntry> = {};
+  if (typeof obj.pillLogs === 'object' && obj.pillLogs !== null) {
+    for (const [dateKey, val] of Object.entries(
+      obj.pillLogs as Record<string, unknown>
+    )) {
+      if (
+        typeof val === 'object' &&
+        val !== null &&
+        typeof (val as Record<string, unknown>).takenAt === 'string'
+      ) {
+        pillLogs[dateKey] = {
+          takenAt: String((val as Record<string, unknown>).takenAt),
+        };
+      }
+    }
+  }
+
+  const periodRecords: PeriodRecord[] = [];
+  if (Array.isArray(obj.periodRecords)) {
+    for (const item of obj.periodRecords) {
+      if (typeof item !== 'object' || item === null) continue;
+      const r = item as Record<string, unknown>;
+      if (typeof r.id === 'string' && typeof r.startDate === 'string' && r.startDate) {
+        periodRecords.push({
+          id: r.id,
+          startDate: r.startDate,
+          endDate: typeof r.endDate === 'string' ? r.endDate : '',
+          condition: isValidPeriodCondition(r.condition)
+            ? r.condition
+            : 'normal',
+          note: typeof r.note === 'string' ? r.note : '',
+          updatedAt: typeof r.updatedAt === 'number' ? r.updatedAt : 0,
+        });
+      }
+    }
+    periodRecords.sort((a, b) => b.startDate.localeCompare(a.startDate));
+  }
+
+  return { config, pillLogs, periodRecords };
+}
 
 function isValidCategory(value: unknown): value is Category {
   return value === 'eat' || value === 'go' || value === 'watch' || value === 'buy';
@@ -113,6 +227,8 @@ function formatFirestoreError(error: unknown): string {
 
 export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
   const [anniversary, setAnniversary] = useState<AnniversaryConfig | null>(null);
+  const [pillTracker, setPillTracker] =
+    useState<PillTrackerData>(EMPTY_PILL_TRACKER);
   const [events, setEvents] = useState<BoardEvent[]>([]);
   const [items, setItems] = useState<WishItem[]>([]);
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
@@ -208,8 +324,10 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
           } else {
             setAnniversary(null);
           }
+          setPillTracker(parsePillTracker(data.pillTracker));
         } else {
           setAnniversary(null);
+          setPillTracker(EMPTY_PILL_TRACKER);
         }
         setConfigLoaded(true);
       },
@@ -455,6 +573,129 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
       );
     },
     [runWrite]
+  );
+
+  const savePillConfig = useCallback(
+    async (input: PillConfigInput) => {
+      if (!db || !input.sheetStartDate) return;
+      const firestore = db;
+      const nextTracker: PillTrackerData = {
+        ...pillTracker,
+        config: {
+          ...input,
+          updatedAt: Date.now(),
+        },
+      };
+      await runWrite(
+        async () => {
+          await setDoc(
+            doc(firestore, 'app', 'config'),
+            { pillTracker: nextTracker },
+            { merge: true }
+          );
+        },
+        'ピル設定を保存しました',
+        true
+      );
+    },
+    [pillTracker, runWrite]
+  );
+
+  const togglePillLog = useCallback(
+    async (dateStr: string) => {
+      if (!db || !dateStr) return;
+      const firestore = db;
+      const exists = Boolean(pillTracker.pillLogs[dateStr]);
+      const nextLogs = { ...pillTracker.pillLogs };
+      if (exists) {
+        delete nextLogs[dateStr];
+      } else {
+        nextLogs[dateStr] = { takenAt: getCurrentTimeString() };
+      }
+      const nextTracker: PillTrackerData = {
+        ...pillTracker,
+        pillLogs: nextLogs,
+      };
+      await runWrite(
+        async () => {
+          await setDoc(
+            doc(firestore, 'app', 'config'),
+            { pillTracker: nextTracker },
+            { merge: true }
+          );
+        },
+        exists ? '服用記録を取り消しました' : '服用を記録しました'
+      );
+    },
+    [pillTracker, runWrite]
+  );
+
+  const savePeriodRecord = useCallback(
+    async (input: PeriodRecordInput, editId?: string) => {
+      if (!db || !input.startDate) return;
+      const firestore = db;
+      const now = Date.now();
+      const nextRecords = editId
+        ? pillTracker.periodRecords.map((r) =>
+            r.id === editId
+              ? {
+                  ...r,
+                  startDate: input.startDate,
+                  endDate: input.endDate,
+                  condition: input.condition,
+                  note: input.note.trim(),
+                  updatedAt: now,
+                }
+              : r
+          )
+        : [
+            {
+              id: `${now}-${Math.random().toString(36).slice(2, 7)}`,
+              startDate: input.startDate,
+              endDate: input.endDate,
+              condition: input.condition,
+              note: input.note.trim(),
+              updatedAt: now,
+            },
+            ...pillTracker.periodRecords,
+          ];
+      nextRecords.sort((a, b) => b.startDate.localeCompare(a.startDate));
+      const nextTracker: PillTrackerData = {
+        ...pillTracker,
+        periodRecords: nextRecords,
+      };
+      await runWrite(
+        async () => {
+          await setDoc(
+            doc(firestore, 'app', 'config'),
+            { pillTracker: nextTracker },
+            { merge: true }
+          );
+        },
+        editId ? '生理記録を更新しました' : '生理記録を保存しました',
+        true
+      );
+    },
+    [pillTracker, runWrite]
+  );
+
+  const deletePeriodRecord = useCallback(
+    async (id: string) => {
+      if (!db) return;
+      const firestore = db;
+      const nextTracker: PillTrackerData = {
+        ...pillTracker,
+        periodRecords: pillTracker.periodRecords.filter((r) => r.id !== id),
+      };
+      await runWrite(async () => {
+        await setDoc(
+          doc(firestore, 'app', 'config'),
+          { pillTracker: nextTracker },
+          { merge: true }
+        );
+      }, '生理記録を削除しました');
+    },
+    [pillTracker, runWrite]
   );
 
   const addEvent = useCallback(
@@ -761,6 +1002,7 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
 
   return {
     anniversary,
+    pillTracker,
     events,
     items,
     memories,
@@ -772,6 +1014,10 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
     toast,
     error,
     saveAnniversary,
+    savePillConfig,
+    togglePillLog,
+    savePeriodRecord,
+    deletePeriodRecord,
     addEvent,
     updateEvent,
     deleteEvent,

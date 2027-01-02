@@ -1,8 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import {
   CalendarDays,
+  Check,
   ChevronLeft,
   ChevronRight,
+  Droplets,
+  Pill,
   Plus,
 } from 'lucide-react';
 import {
@@ -10,17 +13,35 @@ import {
   type AnniversaryConfig,
   type BoardEvent,
   type EventIconKey,
+  type PillTrackerData,
 } from '../types/board';
-import type { EventInput } from '../hooks/useFirestoreBoard';
+import type {
+  EventInput,
+  PeriodRecordInput,
+  PillConfigInput,
+} from '../hooks/useFirestoreBoard';
+import {
+  getActualPeriodDatesInRange,
+  getPredictedPeriodDatesInRange,
+} from '../lib/pillCalc';
 import { EventIcon } from './BoardIcons';
 import { CountdownSection } from './CountdownSection';
+import { PillPeriodSection } from './PillPeriodSection';
 
 type CalendarPageProps = {
   events: BoardEvent[];
   anniversary: AnniversaryConfig | null;
+  pillTracker: PillTrackerData;
   onAdd: (input: EventInput) => Promise<void>;
   onUpdate: (id: string, input: EventInput) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
+  onSavePillConfig: (input: PillConfigInput) => Promise<void>;
+  onTogglePillLog: (dateStr: string) => Promise<void>;
+  onSavePeriodRecord: (
+    input: PeriodRecordInput,
+    editId?: string
+  ) => Promise<void>;
+  onDeletePeriodRecord: (id: string) => Promise<void>;
 };
 
 function pad(n: number): string {
@@ -43,9 +64,14 @@ function formatJapaneseDate(dateStr: string): string {
 export function CalendarPage({
   events,
   anniversary,
+  pillTracker,
   onAdd,
   onUpdate,
   onDelete,
+  onSavePillConfig,
+  onTogglePillLog,
+  onSavePeriodRecord,
+  onDeletePeriodRecord,
 }: CalendarPageProps) {
   const todayStr = useMemo(() => getTodayDateString(), []);
   const initialDate = useMemo(() => {
@@ -80,23 +106,61 @@ export function CalendarPage({
     return `${parts[1]}-${parts[2]}`;
   }, [anniversary]);
 
+  const monthRange = useMemo(() => {
+    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+    return {
+      start: `${calYear}-${pad(calMonth + 1)}-01`,
+      end: `${calYear}-${pad(calMonth + 1)}-${pad(daysInMonth)}`,
+      daysInMonth,
+    };
+  }, [calYear, calMonth]);
+
+  const predictedPeriodDates = useMemo(
+    () =>
+      getPredictedPeriodDatesInRange(
+        pillTracker.config,
+        monthRange.start,
+        monthRange.end
+      ),
+    [pillTracker.config, monthRange.start, monthRange.end]
+  );
+
+  const actualPeriodDates = useMemo(
+    () =>
+      getActualPeriodDatesInRange(
+        pillTracker.periodRecords,
+        pillTracker.config?.periodDurationDays ?? 5,
+        monthRange.start,
+        monthRange.end
+      ),
+    [
+      pillTracker.periodRecords,
+      pillTracker.config?.periodDurationDays,
+      monthRange.start,
+      monthRange.end,
+    ]
+  );
+
   const selectedDayEvents = useMemo(
     () => events.filter((ev) => ev.date === selectedDate),
     [events, selectedDate]
   );
 
+  const selectedDayPillLog = pillTracker.pillLogs[selectedDate] ?? null;
+  const selectedDayIsActualPeriod = actualPeriodDates.has(selectedDate);
+  const selectedDayIsPredictedPeriod = predictedPeriodDates.has(selectedDate);
+
   const calendarCells = useMemo(() => {
     const firstDay = new Date(calYear, calMonth, 1).getDay();
-    const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
     const cells: (string | null)[] = [];
     for (let i = 0; i < firstDay; i += 1) {
       cells.push(null);
     }
-    for (let d = 1; d <= daysInMonth; d += 1) {
+    for (let d = 1; d <= monthRange.daysInMonth; d += 1) {
       cells.push(`${calYear}-${pad(calMonth + 1)}-${pad(d)}`);
     }
     return cells;
-  }, [calYear, calMonth]);
+  }, [calYear, calMonth, monthRange.daysInMonth]);
 
   const moveMonth = (delta: number) => {
     let nextMonth = calMonth + delta;
@@ -193,18 +257,41 @@ export function CalendarPage({
         </div>
 
         {/* 日付グリッド */}
-        <div className="grid grid-cols-7 gap-y-1.5 text-center">
+        <div className="grid grid-cols-7 gap-1 text-center">
           {calendarCells.map((dateStr, idx) => {
             if (!dateStr) {
               return <div key={`empty-${idx}`} />;
             }
             const dayNum = Number(dateStr.slice(8, 10));
-            const count = eventCountByDate.get(dateStr) ?? 0;
+            const eventCount = eventCountByDate.get(dateStr) ?? 0;
             const isSelected = dateStr === selectedDate;
             const isToday = dateStr === todayStr;
             const isAnniversaryDay =
               anniversaryMonthDay !== null &&
               dateStr.slice(5) === anniversaryMonthDay;
+            const isActualPeriod = actualPeriodDates.has(dateStr);
+            const isPredictedPeriod =
+              !isActualPeriod && predictedPeriodDates.has(dateStr);
+            const hasPillLog = Boolean(pillTracker.pillLogs[dateStr]);
+
+            let cellStyle = 'text-[#1E3A4C] hover:bg-white/60';
+            if (isSelected) {
+              cellStyle =
+                isActualPeriod || isPredictedPeriod
+                  ? 'bg-[#D47292] text-white shadow-sm'
+                  : 'bg-[#4AA3C2] text-white shadow-sm';
+            } else if (isActualPeriod) {
+              cellStyle =
+                'bg-[#D47292]/22 text-[#8F3A58] ring-1 ring-[#D47292]/45 font-medium';
+            } else if (isPredictedPeriod) {
+              cellStyle = 'bg-[#F7DDE6]/75 text-[#8F3A58]';
+            } else if (isToday) {
+              cellStyle =
+                'bg-white/80 text-[#4AA3C2] ring-1 ring-[#4AA3C2]/45 font-semibold';
+            } else if (isAnniversaryDay) {
+              cellStyle =
+                'bg-[#CFEBF8]/55 text-[#1E3A4C] ring-1 ring-[#4AA3C2]/30';
+            }
 
             return (
               <button
@@ -214,33 +301,54 @@ export function CalendarPage({
                   setSelectedDate(dateStr);
                   setShowQuickAdd(false);
                 }}
-                className={`py-1.5 rounded-2xl flex flex-col items-center justify-center transition cursor-pointer ${
-                  isSelected
-                    ? 'bg-[#4AA3C2] text-white shadow-sm'
-                    : isToday
-                      ? 'bg-white/80 text-[#4AA3C2] ring-1 ring-[#4AA3C2]/45 font-semibold'
-                      : isAnniversaryDay
-                        ? 'bg-[#CFEBF8]/55 text-[#1E3A4C] ring-1 ring-[#4AA3C2]/30'
-                        : 'text-[#1E3A4C] hover:bg-white/60'
-                }`}
+                className={`py-1.5 rounded-2xl flex flex-col items-center justify-center transition cursor-pointer ${cellStyle}`}
               >
                 <span className="text-xs tabular-nums leading-none">
                   {dayNum}
                 </span>
                 <span className="flex gap-0.5 justify-center items-center h-1.5 mt-1">
-                  {count > 0 &&
-                    Array.from({ length: Math.min(count, 3) }).map((_, i) => (
-                      <span
-                        key={i}
-                        className={`w-1 h-1 rounded-full ${
-                          isSelected ? 'bg-white' : 'bg-[#4AA3C2]'
-                        }`}
-                      />
-                    ))}
+                  {eventCount > 0 && (
+                    <span
+                      className={`w-1 h-1 rounded-full ${
+                        isSelected ? 'bg-white' : 'bg-[#4AA3C2]'
+                      }`}
+                    />
+                  )}
+                  {(isActualPeriod || isPredictedPeriod || hasPillLog) && (
+                    <span
+                      className={`w-1 h-1 rounded-full ${
+                        isSelected
+                          ? 'bg-white/90'
+                          : isActualPeriod || isPredictedPeriod
+                            ? 'bg-[#D47292]'
+                            : 'bg-[#DF84A2]/80'
+                      }`}
+                    />
+                  )}
                 </span>
               </button>
             );
           })}
+        </div>
+
+        {/* 凡例 */}
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[10.5px] text-[#5C7A8C] px-1">
+          <span className="inline-flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#4AA3C2]" />
+            <span>予定</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-2.5 rounded-md bg-[#F7DDE6] border border-[#D47292]/30" />
+            <span>生理予定</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-2.5 rounded-md bg-[#D47292]/25 border border-[#D47292]/55" />
+            <span>生理記録</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#D47292]" />
+            <span>服用・生理</span>
+          </span>
         </div>
 
         {/* 選択日の詳細＆クイック追加 */}
@@ -258,6 +366,33 @@ export function CalendarPage({
               <span>{showQuickAdd ? '閉じる' : 'この日に追加'}</span>
             </button>
           </div>
+
+          {/* 選択日のピル・生理ステータス */}
+          {(selectedDayPillLog ||
+            selectedDayIsActualPeriod ||
+            selectedDayIsPredictedPeriod) && (
+            <div className="flex flex-wrap gap-1.5">
+              {selectedDayIsActualPeriod && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F7DDE6]/90 text-[#9E4463] text-[11px] font-medium">
+                  <Droplets className="w-3 h-3 text-[#D47292]" strokeWidth={1.75} />
+                  <span>生理記録日</span>
+                </span>
+              )}
+              {!selectedDayIsActualPeriod && selectedDayIsPredictedPeriod && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F7DDE6]/75 text-[#9E4463] text-[11px] font-medium">
+                  <Droplets className="w-3 h-3 text-[#D47292]" strokeWidth={1.75} />
+                  <span>生理予定日</span>
+                </span>
+              )}
+              {selectedDayPillLog && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FCEBF1]/90 text-[#9E4463] text-[11px] font-medium tabular-nums">
+                  <Pill className="w-3 h-3 text-[#D47292]" strokeWidth={1.75} />
+                  <Check className="w-3 h-3 text-[#D47292]" strokeWidth={2.2} />
+                  <span>服用済み {selectedDayPillLog.takenAt}</span>
+                </span>
+              )}
+            </div>
+          )}
 
           {showQuickAdd && (
             <form
@@ -349,6 +484,15 @@ export function CalendarPage({
           )}
         </div>
       </section>
+
+      {/* ピル・生理管理（Liquid Glass ピンク） */}
+      <PillPeriodSection
+        tracker={pillTracker}
+        onSaveConfig={onSavePillConfig}
+        onTogglePillLog={onTogglePillLog}
+        onSavePeriodRecord={onSavePeriodRecord}
+        onDeletePeriodRecord={onDeletePeriodRecord}
+      />
 
       {/* 予定一覧・カウントダウン */}
       <CountdownSection

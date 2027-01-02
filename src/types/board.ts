@@ -218,3 +218,99 @@ export type SharedNote = {
   createdAt: number;
   updatedAt: number;
 };
+
+export type PillType = '28_21_7' | '21_21_7' | '28_24_4' | 'custom';
+
+export const PILL_TYPE_OPTIONS: {
+  id: PillType;
+  label: string;
+  shortLabel: string;
+  activeDays: number;
+  breakDays: number;
+  isPlacebo: boolean;
+}[] = [
+  {
+    id: '28_21_7',
+    label: '28日（実薬21＋偽薬7）',
+    shortLabel: '21+7偽薬',
+    activeDays: 21,
+    breakDays: 7,
+    isPlacebo: true,
+  },
+  {
+    id: '21_21_7',
+    label: '21日（実薬21＋休薬7）',
+    shortLabel: '21+7休薬',
+    activeDays: 21,
+    breakDays: 7,
+    isPlacebo: false,
+  },
+  {
+    id: '28_24_4',
+    label: '28日（実薬24＋偽薬4）',
+    shortLabel: '24+4偽薬',
+    activeDays: 24,
+    breakDays: 4,
+    isPlacebo: true,
+  },
+  {
+    id: 'custom',
+    label: 'カスタム',
+    shortLabel: 'カスタム',
+    activeDays: 21,
+    breakDays: 7,
+    isPlacebo: true,
+  },
+];
+
+export type PeriodCondition = 'good' | 'normal' | 'tired' | 'heavy';
+
+export const PERIOD_CONDITION_LIST: {
+  id: PeriodCondition;
+  label: string;
+}[] = [
+  { id: 'good', label: '良好' },
+  { id: 'normal', label: '普通' },
+  { id: 'tired', label: 'だるい' },
+  { id: 'heavy', label: 'つらい' },
+];
+
+export const PERIOD_CONDITION_META: Record<
+  PeriodCondition,
+  { id: PeriodCondition; label: string }
+> = {
+  good: PERIOD_CONDITION_LIST[0],
+  normal: PERIOD_CONDITION_LIST[1],
+  tired: PERIOD_CONDITION_LIST[2],
+  heavy: PERIOD_CONDITION_LIST[3],
+};
+
+export type PillConfig = {
+  pillType: PillType;
+  sheetStartDate: string; // "YYYY-MM-DD"
+  activeDays: number;
+  breakDays: number;
+  isPlacebo: boolean;
+  periodOffsetDays: number; // 休薬/偽薬開始から何日後に生理が始まる目安か（例: 2）
+  periodDurationDays: number; // 生理予定日数（例: 5）
+  updatedAt: number;
+};
+
+export type PillLogEntry = {
+  takenAt: string; // "HH:MM"
+};
+
+export type PeriodRecord = {
+  id: string;
+  startDate: string; // "YYYY-MM-DD"
+  endDate: string; // "YYYY-MM-DD"（任意・空文字可）
+  condition: PeriodCondition;
+  note: string;
+  updatedAt: number;
+};
+
+export type PillTrackerData = {
+  config: PillConfig | null;
+  pillLogs: Record<string, PillLogEntry>; // key: "YYYY-MM-DD"
+  periodRecords: PeriodRecord[];
+};

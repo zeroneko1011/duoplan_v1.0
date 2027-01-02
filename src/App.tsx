@@ -20,6 +20,7 @@ import { BottomTabBar } from './components/BottomTabBar';
 import { BoardSkeleton } from './components/BoardSkeleton';
 import { ProfileSection } from './components/ProfileSection';
 import { AnniversaryCard } from './components/AnniversaryCard';
+import { PillHomeCard } from './components/PillHomeCard';
 import { CalendarPage } from './components/CalendarPage';
 import { WishListSection } from './components/WishListSection';
 import { RouletteSection } from './components/RouletteSection';
@@ -81,6 +82,7 @@ export function App() {
 
   const {
     anniversary,
+    pillTracker,
     events,
     items,
     memories,
@@ -92,6 +94,10 @@ export function App() {
     toast,
     error: boardError,
     saveAnniversary,
+    savePillConfig,
+    togglePillLog,
+    savePeriodRecord,
+    deletePeriodRecord,
     addEvent,
     updateEvent,
     deleteEvent,
@@ -350,6 +356,12 @@ export function App() {
               onSave={saveAnniversary}
             />
 
+            <PillHomeCard
+              tracker={pillTracker}
+              onToggleToday={togglePillLog}
+              onOpenCalendar={() => handleTabChange('calendar')}
+            />
+
             {/* 次の予定サマリー */}
             <section className="liquid-glass rounded-[28px] p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
@@ -478,14 +490,19 @@ export function App() {
           </div>
         )}
 
-        {/* タブ2: 予定（月間カレンダー＋予定一覧） */}
+        {/* タブ2: 予定（月間カレンダー＋ピル・生理管理＋予定一覧） */}
         {activeTab === 'calendar' && (
           <CalendarPage
             events={events}
             anniversary={anniversary}
+            pillTracker={pillTracker}
             onAdd={addEvent}
             onUpdate={updateEvent}
             onDelete={deleteEvent}
+            onSavePillConfig={savePillConfig}
+            onTogglePillLog={togglePillLog}
+            onSavePeriodRecord={savePeriodRecord}
+            onDeletePeriodRecord={deletePeriodRecord}
           />
         )}
 

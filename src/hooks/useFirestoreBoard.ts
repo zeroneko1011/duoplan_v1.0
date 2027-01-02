@@ -50,6 +50,11 @@ export type NoteInput = {
   url: string;
 };
 
+export type ToastNotice = {
+  id: number;
+  message: string;
+};
+
 function isValidCategory(value: unknown): value is Category {
   return value === 'eat' || value === 'go' || value === 'watch' || value === 'buy';
 }
@@ -120,8 +125,52 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
   const [profilesLoaded, setProfilesLoaded] = useState(false);
   const [memoriesLoaded, setMemoriesLoaded] = useState(false);
   const [notesLoaded, setNotesLoaded] = useState(false);
+  const [pendingWrites, setPendingWrites] = useState(0);
+  const [toast, setToast] = useState<ToastNotice | null>(null);
   const [error, setError] = useState<string | null>(null);
+
   const migrationCheckedRef = useRef(false);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((message: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast({ id: Date.now(), message });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 1800);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
+  const runWrite = useCallback(
+    async (
+      action: () => Promise<void>,
+      successMessage: string,
+      rethrow = false
+    ) => {
+      setError(null);
+      setPendingWrites((n) => n + 1);
+      try {
+        await action();
+        showToast(successMessage);
+      } catch (err) {
+        setError(formatFirestoreError(err));
+        if (rethrow) throw err;
+      } finally {
+        setPendingWrites((n) => Math.max(0, n - 1));
+      }
+    },
+    [showToast]
+  );
 
   useEffect(() => {
     if (!enabled || !db) {
@@ -385,98 +434,106 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
     return profiles.find((p) => p.uid !== currentUser.uid) ?? null;
   }, [currentUser, profiles]);
 
-  const saveAnniversary = useCallback(async (date: string, label: string) => {
-    if (!db || !date) return;
-    setError(null);
-    try {
-      await setDoc(
-        doc(db, 'app', 'config'),
-        {
-          anniversaryDate: date,
-          anniversaryLabel: label.trim() || '記念日',
-          anniversaryUpdatedAt: Date.now(),
+  const saveAnniversary = useCallback(
+    async (date: string, label: string) => {
+      if (!db || !date) return;
+      const firestore = db;
+      await runWrite(
+        async () => {
+          await setDoc(
+            doc(firestore, 'app', 'config'),
+            {
+              anniversaryDate: date,
+              anniversaryLabel: label.trim() || '記念日',
+              anniversaryUpdatedAt: Date.now(),
+            },
+            { merge: true }
+          );
         },
-        { merge: true }
+        '記念日を保存しました',
+        true
       );
-    } catch (err) {
-      setError(formatFirestoreError(err));
-      throw err;
-    }
-  }, []);
+    },
+    [runWrite]
+  );
 
-  const addEvent = useCallback(async (input: EventInput) => {
-    if (!db) return;
-    const trimmedTitle = input.title.trim();
-    if (!trimmedTitle || !input.date) return;
-    setError(null);
-    const now = Date.now();
-    try {
-      await addDoc(collection(db, 'events'), {
-        title: trimmedTitle,
-        date: input.date,
-        memo: input.memo.trim(),
-        emoji: input.emoji || 'calendar',
-        createdAt: now,
-        updatedAt: now,
-      });
-    } catch (err) {
-      setError(formatFirestoreError(err));
-    }
-  }, []);
+  const addEvent = useCallback(
+    async (input: EventInput) => {
+      if (!db) return;
+      const trimmedTitle = input.title.trim();
+      if (!trimmedTitle || !input.date) return;
+      const firestore = db;
+      const now = Date.now();
+      await runWrite(async () => {
+        await addDoc(collection(firestore, 'events'), {
+          title: trimmedTitle,
+          date: input.date,
+          memo: input.memo.trim(),
+          emoji: input.emoji || 'calendar',
+          createdAt: now,
+          updatedAt: now,
+        });
+      }, '予定を追加しました');
+    },
+    [runWrite]
+  );
 
-  const updateEvent = useCallback(async (id: string, input: EventInput) => {
-    if (!db) return;
-    const trimmedTitle = input.title.trim();
-    if (!trimmedTitle || !input.date) return;
-    setError(null);
-    try {
-      await updateDoc(doc(db, 'events', id), {
-        title: trimmedTitle,
-        date: input.date,
-        memo: input.memo.trim(),
-        emoji: input.emoji || 'calendar',
-        updatedAt: Date.now(),
-      });
-    } catch (err) {
-      setError(formatFirestoreError(err));
-    }
-  }, []);
+  const updateEvent = useCallback(
+    async (id: string, input: EventInput) => {
+      if (!db) return;
+      const trimmedTitle = input.title.trim();
+      if (!trimmedTitle || !input.date) return;
+      const firestore = db;
+      await runWrite(async () => {
+        await updateDoc(doc(firestore, 'events', id), {
+          title: trimmedTitle,
+          date: input.date,
+          memo: input.memo.trim(),
+          emoji: input.emoji || 'calendar',
+          updatedAt: Date.now(),
+        });
+      }, '予定を更新しました');
+    },
+    [runWrite]
+  );
 
-  const deleteEvent = useCallback(async (id: string) => {
-    if (!db) return;
-    setError(null);
-    try {
-      await deleteDoc(doc(db, 'events', id));
-    } catch (err) {
-      setError(formatFirestoreError(err));
-    }
-  }, []);
+  const deleteEvent = useCallback(
+    async (id: string) => {
+      if (!db) return;
+      const firestore = db;
+      await runWrite(async () => {
+        await deleteDoc(doc(firestore, 'events', id));
+      }, '予定を削除しました');
+    },
+    [runWrite]
+  );
 
   const saveMyProfile = useCallback(
     async (input: ProfileInput) => {
       if (!db || !currentUser) return;
-      setError(null);
-      try {
-        await setDoc(
-          doc(db, 'profiles', currentUser.uid),
-          {
-            uid: currentUser.uid,
-            displayName: input.displayName.trim() || '自分',
-            statusMessage: input.statusMessage.trim(),
-            avatarType: input.avatarType,
-            avatarEmoji: input.avatarEmoji || 'snowflake',
-            avatarBg: input.avatarBg,
-            avatarImage: input.avatarImage,
-            updatedAt: Date.now(),
-          },
-          { merge: true }
-        );
-      } catch (err) {
-        setError(formatFirestoreError(err));
-        throw err;
-      }
+      const firestore = db;
+      await runWrite(
+        async () => {
+          await setDoc(
+            doc(firestore, 'profiles', currentUser.uid),
+            {
+              uid: currentUser.uid,
+              displayName: input.displayName.trim() || '自分',
+              statusMessage: input.statusMessage.trim(),
+              avatarType: input.avatarType,
+              avatarEmoji: input.avatarEmoji || 'snowflake',
+              avatarBg: input.avatarBg,
+              avatarImage: input.avatarImage,
+              updatedAt: Date.now(),
+            },
+            { merge: true }
+          );
+        },
+        'プロフィールを保存しました',
+        true
+      );
     },
-    [currentUser]
+    [currentUser, runWrite]
   );
 
   const addItem = useCallback(
@@ -484,20 +541,18 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
       if (!db) return;
       const trimmed = title.trim();
       if (!trimmed) return;
-      setError(null);
-      try {
-        await addDoc(collection(db, 'items'), {
+      const firestore = db;
+      await runWrite(async () => {
+        await addDoc(collection(firestore, 'items'), {
           title: trimmed,
           category,
           priority,
           done: false,
           createdAt: Date.now(),
         });
-      } catch (err) {
-        setError(formatFirestoreError(err));
-      }
+      }, 'リストに追加しました');
     },
-    []
+    [runWrite]
   );
 
   const updateItem = useCallback(
@@ -510,18 +565,16 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
       if (!db) return;
       const trimmed = title.trim();
       if (!trimmed) return;
-      setError(null);
-      try {
-        await updateDoc(doc(db, 'items', id), {
+      const firestore = db;
+      await runWrite(async () => {
+        await updateDoc(doc(firestore, 'items', id), {
           title: trimmed,
           category,
           priority,
         });
-      } catch (err) {
-        setError(formatFirestoreError(err));
-      }
+      }, 'リストを更新しました');
     },
-    []
+    [runWrite]
   );
 
   const toggleItem = useCallback(
@@ -529,151 +582,171 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
       if (!db) return;
       const target = items.find((item) => item.id === id);
       if (!target) return;
-      setError(null);
-      try {
-        await updateDoc(doc(db, 'items', id), {
-          done: !target.done,
-        });
-      } catch (err) {
-        setError(formatFirestoreError(err));
-      }
+      const firestore = db;
+      const nextDone = !target.done;
+      await runWrite(
+        async () => {
+          await updateDoc(doc(firestore, 'items', id), {
+            done: nextDone,
+          });
+        },
+        nextDone ? '完了にしました' : '未完了に戻しました'
+      );
     },
-    [items]
+    [items, runWrite]
   );
 
-  const deleteItem = useCallback(async (id: string) => {
-    if (!db) return;
-    setError(null);
-    try {
-      await deleteDoc(doc(db, 'items', id));
-    } catch (err) {
-      setError(formatFirestoreError(err));
-    }
-  }, []);
+  const deleteItem = useCallback(
+    async (id: string) => {
+      if (!db) return;
+      const firestore = db;
+      await runWrite(async () => {
+        await deleteDoc(doc(firestore, 'items', id));
+      }, '項目を削除しました');
+    },
+    [runWrite]
+  );
 
   const addMemory = useCallback(
     async (input: MemoryInput) => {
       if (!db || !currentUser) return;
       const trimmedTitle = input.title.trim();
       if (!trimmedTitle || !input.date) return;
-      setError(null);
+      const firestore = db;
       const now = Date.now();
-      try {
-        await addDoc(collection(db, 'memories'), {
-          title: trimmedTitle,
-          date: input.date,
-          place: input.place.trim(),
-          note: input.note.trim(),
-          photoDataUrl: input.photoDataUrl,
-          authorUid: currentUser.uid,
-          createdAt: now,
-          updatedAt: now,
-        });
-      } catch (err) {
-        setError(formatFirestoreError(err));
-        throw err;
-      }
+      await runWrite(
+        async () => {
+          await addDoc(collection(firestore, 'memories'), {
+            title: trimmedTitle,
+            date: input.date,
+            place: input.place.trim(),
+            note: input.note.trim(),
+            photoDataUrl: input.photoDataUrl,
+            authorUid: currentUser.uid,
+            createdAt: now,
+            updatedAt: now,
+          });
+        },
+        '記録を保存しました',
+        true
+      );
     },
-    [currentUser]
+    [currentUser, runWrite]
   );
 
-  const updateMemory = useCallback(async (id: string, input: MemoryInput) => {
-    if (!db) return;
-    const trimmedTitle = input.title.trim();
-    if (!trimmedTitle || !input.date) return;
-    setError(null);
-    try {
-      await updateDoc(doc(db, 'memories', id), {
-        title: trimmedTitle,
-        date: input.date,
-        place: input.place.trim(),
-        note: input.note.trim(),
-        photoDataUrl: input.photoDataUrl,
-        updatedAt: Date.now(),
-      });
-    } catch (err) {
-      setError(formatFirestoreError(err));
-      throw err;
-    }
-  }, []);
+  const updateMemory = useCallback(
+    async (id: string, input: MemoryInput) => {
+      if (!db) return;
+      const trimmedTitle = input.title.trim();
+      if (!trimmedTitle || !input.date) return;
+      const firestore = db;
+      await runWrite(
+        async () => {
+          await updateDoc(doc(firestore, 'memories', id), {
+            title: trimmedTitle,
+            date: input.date,
+            place: input.place.trim(),
+            note: input.note.trim(),
+            photoDataUrl: input.photoDataUrl,
+            updatedAt: Date.now(),
+          });
+        },
+        '記録を更新しました',
+        true
+      );
+    },
+    [runWrite]
+  );
 
-  const deleteMemory = useCallback(async (id: string) => {
-    if (!db) return;
-    setError(null);
-    try {
-      await deleteDoc(doc(db, 'memories', id));
-    } catch (err) {
-      setError(formatFirestoreError(err));
-    }
-  }, []);
+  const deleteMemory = useCallback(
+    async (id: string) => {
+      if (!db) return;
+      const firestore = db;
+      await runWrite(async () => {
+        await deleteDoc(doc(firestore, 'memories', id));
+      }, '記録を削除しました');
+    },
+    [runWrite]
+  );
 
-  const addNote = useCallback(async (input: NoteInput) => {
-    if (!db) return;
-    const trimmedTitle = input.title.trim();
-    if (!trimmedTitle) return;
-    setError(null);
-    const now = Date.now();
-    try {
-      await addDoc(collection(db, 'notes'), {
-        title: trimmedTitle,
-        body: input.body.trim(),
-        tag: input.tag,
-        url: input.url.trim(),
-        pinned: false,
-        createdAt: now,
-        updatedAt: now,
-      });
-    } catch (err) {
-      setError(formatFirestoreError(err));
-      throw err;
-    }
-  }, []);
+  const addNote = useCallback(
+    async (input: NoteInput) => {
+      if (!db) return;
+      const trimmedTitle = input.title.trim();
+      if (!trimmedTitle) return;
+      const firestore = db;
+      const now = Date.now();
+      await runWrite(
+        async () => {
+          await addDoc(collection(firestore, 'notes'), {
+            title: trimmedTitle,
+            body: input.body.trim(),
+            tag: input.tag,
+            url: input.url.trim(),
+            pinned: false,
+            createdAt: now,
+            updatedAt: now,
+          });
+        },
+        'ノートを保存しました',
+        true
+      );
+    },
+    [runWrite]
+  );
 
-  const updateNote = useCallback(async (id: string, input: NoteInput) => {
-    if (!db) return;
-    const trimmedTitle = input.title.trim();
-    if (!trimmedTitle) return;
-    setError(null);
-    try {
-      await updateDoc(doc(db, 'notes', id), {
-        title: trimmedTitle,
-        body: input.body.trim(),
-        tag: input.tag,
-        url: input.url.trim(),
-        updatedAt: Date.now(),
-      });
-    } catch (err) {
-      setError(formatFirestoreError(err));
-      throw err;
-    }
-  }, []);
+  const updateNote = useCallback(
+    async (id: string, input: NoteInput) => {
+      if (!db) return;
+      const trimmedTitle = input.title.trim();
+      if (!trimmedTitle) return;
+      const firestore = db;
+      await runWrite(
+        async () => {
+          await updateDoc(doc(firestore, 'notes', id), {
+            title: trimmedTitle,
+            body: input.body.trim(),
+            tag: input.tag,
+            url: input.url.trim(),
+            updatedAt: Date.now(),
+          });
+        },
+        'ノートを更新しました',
+        true
+      );
+    },
+    [runWrite]
+  );
 
   const toggleNotePin = useCallback(
     async (id: string) => {
       if (!db) return;
       const target = notes.find((n) => n.id === id);
       if (!target) return;
-      setError(null);
-      try {
-        await updateDoc(doc(db, 'notes', id), {
-          pinned: !target.pinned,
-        });
-      } catch (err) {
-        setError(formatFirestoreError(err));
-      }
+      const firestore = db;
+      const nextPinned = !target.pinned;
+      await runWrite(
+        async () => {
+          await updateDoc(doc(firestore, 'notes', id), {
+            pinned: nextPinned,
+          });
+        },
+        nextPinned ? 'ピン留めしました' : 'ピン留めを解除しました'
+      );
     },
-    [notes]
+    [notes, runWrite]
   );
 
-  const deleteNote = useCallback(async (id: string) => {
-    if (!db) return;
-    setError(null);
-    try {
-      await deleteDoc(doc(db, 'notes', id));
-    } catch (err) {
-      setError(formatFirestoreError(err));
-    }
-  }, []);
+  const deleteNote = useCallback(
+    async (id: string) => {
+      if (!db) return;
+      const firestore = db;
+      await runWrite(async () => {
+        await deleteDoc(doc(firestore, 'notes', id));
+      }, 'ノートを削除しました');
+    },
+    [runWrite]
+  );
 
   const loading =
     enabled &&
@@ -684,6 +757,8 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
       !memoriesLoaded ||
       !notesLoaded);
 
+  const isSaving = pendingWrites > 0;
+
   return {
     anniversary,
     events,
@@ -693,6 +768,8 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
     myProfile,
     partnerProfile,
     loading,
+    isSaving,
+    toast,
     error,
     saveAnniversary,
     addEvent,

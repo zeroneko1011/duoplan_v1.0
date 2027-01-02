@@ -188,6 +188,43 @@
   animation: settleIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* Liquid Glass スケルトンシマー */
+@keyframes glassShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.glass-skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.5) 20%,
+    rgba(207, 235, 248, 0.55) 50%,
+    rgba(255, 255, 255, 0.5) 80%
+  );
+  background-size: 200% 100%;
+  animation: glassShimmer 1.6s ease-in-out infinite;
+}
+
+/* iOS 風フローティングトースト */
+@keyframes toastIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -8px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.toast-in {
+  animation: toastIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 /* iOS 26 フローティング・リキッドガラス・ボトムタブバー */
 .liquid-tabbar {
   background: rgba(255, 255, 255, 0.58);

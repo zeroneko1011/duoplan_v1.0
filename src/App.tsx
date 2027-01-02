@@ -3,6 +3,7 @@ import {
   AlertCircle,
   BookOpen,
   Calendar,
+  Check,
   ChevronRight,
   Cloud,
   FileText,
@@ -16,6 +17,7 @@ import {
 import { AuthScreen } from './components/AuthScreen';
 import { LockScreen } from './components/LockScreen';
 import { BottomTabBar } from './components/BottomTabBar';
+import { BoardSkeleton } from './components/BoardSkeleton';
 import { ProfileSection } from './components/ProfileSection';
 import { AnniversaryCard } from './components/AnniversaryCard';
 import { CalendarPage } from './components/CalendarPage';
@@ -86,6 +88,8 @@ export function App() {
     myProfile,
     partnerProfile,
     loading: boardLoading,
+    isSaving,
+    toast,
     error: boardError,
     saveAnniversary,
     addEvent,
@@ -196,8 +200,12 @@ export function App() {
           </button>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="liquid-pill px-2.5 py-1.5 rounded-full text-[11px] font-medium text-[#5C7A8C] flex items-center gap-1.5">
-              {boardLoading ? (
+            <span
+              className={`liquid-pill px-2.5 py-1.5 rounded-full text-[11px] font-medium flex items-center gap-1.5 ${
+                isSaving ? 'text-[#2B7894] ring-1 ring-[#4AA3C2]/35' : 'text-[#5C7A8C]'
+              }`}
+            >
+              {boardLoading || isSaving ? (
                 <Loader2
                   className="w-3.5 h-3.5 text-[#4AA3C2] animate-spin"
                   strokeWidth={1.75}
@@ -208,7 +216,9 @@ export function App() {
                   strokeWidth={1.75}
                 />
               )}
-              <span>{boardLoading ? '読込中' : '同期中'}</span>
+              <span>
+                {boardLoading ? '読込中' : isSaving ? '保存中' : '同期中'}
+              </span>
             </span>
 
             <button
@@ -320,6 +330,11 @@ export function App() {
           </div>
         )}
 
+        {/* Firestore 初回読み込み中はスケルトン表示 */}
+        {boardLoading ? (
+          <BoardSkeleton activeTab={activeTab} />
+        ) : (
+          <>
         {/* タブ1: ホーム */}
         {activeTab === 'home' && (
           <div className="space-y-5">
@@ -508,6 +523,8 @@ export function App() {
             onDelete={deleteNote}
           />
         )}
+          </>
+        )}
       </div>
     );
   };
@@ -528,6 +545,22 @@ export function App() {
       <main className="relative z-10 max-w-md mx-auto safe-area-main">
         {renderContent()}
       </main>
+
+      {/* iOS 風フローティング保存完了トースト */}
+      {isMainAppVisible && toast && (
+        <div
+          key={toast.id}
+          role="status"
+          aria-live="polite"
+          className="toast-in fixed left-1/2 z-50 pointer-events-none"
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}
+        >
+          <div className="liquid-tabbar rounded-full px-3.5 py-2 flex items-center gap-2 text-xs font-medium text-[#1E3A4C] whitespace-nowrap">
+            <Check className="w-3.5 h-3.5 text-[#4AA3C2]" strokeWidth={2.2} />
+            <span>{toast.message}</span>
+          </div>
+        </div>
+      )}
 
       {isMainAppVisible && (
         <BottomTabBar activeTab={activeTab} onChange={handleTabChange} />

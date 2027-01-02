@@ -21,7 +21,7 @@ import { CategoryIcon } from './BoardIcons';
 
 type WishListSectionProps = {
   items: WishItem[];
-  onAdd: (title: string, category: Category, priority: Priority) => void;
+  onAdd: (title: string, category: Category, priority: Priority) => Promise<void>;
   onUpdate: (
     id: string,
     title: string,
@@ -46,6 +46,7 @@ export function WishListSection({
   const [searchQuery, setSearchQuery] = useState('');
   const [sortByPriority, setSortByPriority] = useState(true);
   const [showCompleted, setShowCompleted] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   // タップ編集用の状態
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -92,11 +93,16 @@ export function WishListSection({
     };
   }, [items, filterCategory, searchQuery, sortByPriority]);
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
-    onAdd(title, selectedCategory, selectedPriority);
-    setTitle('');
+    if (!title.trim() || adding) return;
+    setAdding(true);
+    try {
+      await onAdd(title, selectedCategory, selectedPriority);
+      setTitle('');
+    } finally {
+      setAdding(false);
+    }
   };
 
   const startEdit = (item: WishItem) => {
@@ -371,12 +377,12 @@ export function WishListSection({
           />
           <button
             type="submit"
-            disabled={!title.trim()}
+            disabled={!title.trim() || adding}
             aria-label="追加"
             className="liquid-btn-primary px-4 py-2.5 rounded-2xl text-xs font-medium inline-flex items-center gap-1 shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4" strokeWidth={1.75} />
-            <span>追加</span>
+            <span>{adding ? '追加中' : '追加'}</span>
           </button>
         </div>
 

@@ -8,11 +8,76 @@ import {
   type User,
 } from 'firebase/auth';
 import { ALLOWED_UIDS, auth, googleProvider } from '../lib/firebase';
+import { clearBoardSnapshot } from '../lib/boardCache';
 
 export type AuthErrorDetail = {
   message: string;
   code: string;
 };
+
+/**
+ * リロード直後の楽観的描画に使う最小限の表示用セッション情報（機密トークンは保存しない）
+ */
+export type CachedAuthSession = {
+  uid: string;
+  displayName: string;
+  photoURL: string;
+};
+
+const REDIRECT_PENDING_KEY = 'duoplan:redirect-pending';
+const AUTH_SESSION_CACHE_KEY = 'duoplan:auth-session:v1';
+
+function readCachedAuthSession(): CachedAuthSession | null {
+  try {
+    const raw =
+      window.sessionStorage.getItem(AUTH_SESSION_CACHE_KEY) ||
+      window.localStorage.getItem(AUTH_SESSION_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedAuthSession> | null;
+    if (!parsed || typeof parsed.uid !== 'string' || !parsed.uid) return null;
+    if (!ALLOWED_UIDS.includes(parsed.uid)) return null;
+    return {
+      uid: parsed.uid,
+      displayName:
+        typeof parsed.displayName === 'string' ? parsed.displayName : '',
+      photoURL: typeof parsed.photoURL === 'string' ? parsed.photoURL : '',
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedAuthSession(user: User): void {
+  const session: CachedAuthSession = {
+    uid: user.uid,
+    displayName: user.displayName ?? '',
+    photoURL: user.photoURL ?? '',
+  };
+  const json = JSON.stringify(session);
+  try {
+    window.sessionStorage.setItem(AUTH_SESSION_CACHE_KEY, json);
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    window.localStorage.setItem(AUTH_SESSION_CACHE_KEY, json);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearCachedAuthSession(): void {
+  try {
+    window.sessionStorage.removeItem(AUTH_SESSION_CACHE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    window.localStorage.removeItem(AUTH_SESSION_CACHE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function formatAuthError(error: unknown): AuthErrorDetail {
   if (typeof error === 'object' && error !== null && 'code' in error) {
@@ -52,9 +117,10 @@ function formatAuthError(error: unknown): AuthErrorDetail {
   };
 }
 
-const REDIRECT_PENDING_KEY = 'duoplan:redirect-pending';
-
 export function useAuth() {
+  const [cachedSession, setCachedSession] = useState<CachedAuthSession | null>(
+    () => (auth ? readCachedAuthSession() : null)
+  );
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState<boolean>(() => auth !== null);
   const [signingIn, setSigningIn] = useState(false);
@@ -65,6 +131,22 @@ export function useAuth() {
       setLoading(false);
       return;
     }
+
+    const syncSessionCache = (nextUser: User | null) => {
+      if (nextUser && ALLOWED_UIDS.includes(nextUser.uid)) {
+        writeCachedAuthSession(nextUser);
+        setCachedSession({
+          uid: nextUser.uid,
+          displayName: nextUser.displayName ?? '',
+          photoURL: nextUser.photoURL ?? '',
+        });
+      } else {
+        // 未ログインまたは許可外 UID が判明した瞬間にキャッシュを完全破棄
+        clearCachedAuthSession();
+        clearBoardSnapshot();
+        setCachedSession(null);
+      }
+    };
 
     let hasPendingRedirect = false;
     try {
@@ -81,6 +163,7 @@ export function useAuth() {
     if (!hasPendingRedirect) {
       const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
         setUser(nextUser);
+        syncSessionCache(nextUser);
         setLoading(false);
       });
       return () => unsubscribe();
@@ -98,6 +181,7 @@ export function useAuth() {
       .then((result) => {
         if (result?.user) {
           setUser(result.user);
+          syncSessionCache(result.user);
         }
       })
       .catch((err) => {
@@ -111,6 +195,11 @@ export function useAuth() {
 
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
+      if (nextUser) {
+        syncSessionCache(nextUser);
+      } else if (redirectReady) {
+        syncSessionCache(null);
+      }
       authReady = true;
       finishIfReady();
     });
@@ -119,6 +208,10 @@ export function useAuth() {
   }, []);
 
   const isAllowed = user !== null && ALLOWED_UIDS.includes(user.uid);
+  const isOptimisticAllowed =
+    loading &&
+    cachedSession !== null &&
+    ALLOWED_UIDS.includes(cachedSession.uid);
 
   const signInWithGoogle = async () => {
     if (!auth || signingIn) return;
@@ -179,6 +272,10 @@ export function useAuth() {
   const logout = async () => {
     if (!auth) return;
     setAuthError(null);
+    // ログアウト開始時に即座に表示キャッシュを破棄
+    clearCachedAuthSession();
+    clearBoardSnapshot();
+    setCachedSession(null);
     try {
       await signOut(auth);
     } catch (err) {
@@ -195,10 +292,12 @@ export function useAuth() {
 
   return {
     user,
+    cachedSession,
     loading,
     signingIn,
     authError,
     isAllowed,
+    isOptimisticAllowed,
     signInWithGoogle,
     logout,
   };

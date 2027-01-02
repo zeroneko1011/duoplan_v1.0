@@ -6,6 +6,8 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
+  getDocsFromServer,
   onSnapshot,
   orderBy,
   query,
@@ -13,6 +15,10 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
+import {
+  readBoardSnapshot,
+  writeBoardSnapshot,
+} from '../lib/boardCache';
 import type {
   AnniversaryConfig,
   AvatarBgKey,
@@ -410,7 +416,13 @@ function parsePackingTemplates(raw: unknown): PackingTemplate[] {
   return list;
 }
 
-function createFallbackProfile(user: User | null): UserProfile {
+type DisplayUserLike = {
+  uid: string;
+  displayName?: string | null;
+  photoURL?: string | null;
+};
+
+function createFallbackProfile(user: DisplayUserLike | null): UserProfile {
   const defaultName = user?.displayName?.trim().split(/\s+/)[0] || '自分';
   const photo = user?.photoURL ?? '';
   return {
@@ -439,17 +451,91 @@ function formatFirestoreError(error: unknown): string {
   return 'データの同期中にエラーが発生しました。';
 }
 
-export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
-  const [anniversary, setAnniversary] = useState<AnniversaryConfig | null>(null);
-  const [pillTracker, setPillTracker] =
-    useState<PillTrackerData>(EMPTY_PILL_TRACKER);
-  const [expenseRecords, setExpenseRecords] = useState<ExpenseRecord[]>([]);
-  const [packingTemplates, setPackingTemplates] = useState<PackingTemplate[]>([]);
-  const [events, setEvents] = useState<BoardEvent[]>([]);
-  const [items, setItems] = useState<WishItem[]>([]);
-  const [profiles, setProfiles] = useState<UserProfile[]>([]);
-  const [memories, setMemories] = useState<MemoryEntry[]>([]);
-  const [notes, setNotes] = useState<SharedNote[]>([]);
+type CollectionKey =
+  | 'config'
+  | 'events'
+  | 'items'
+  | 'profiles'
+  | 'memories'
+  | 'notes';
+
+function getPrimaryCollectionsForTab(tab: TabKey): CollectionKey[] {
+  switch (tab) {
+    case 'calendar':
+      return ['config', 'events'];
+    case 'list':
+      return ['items'];
+    case 'memories':
+      return ['memories'];
+    case 'notes':
+      return ['notes', 'config', 'profiles'];
+    case 'home':
+    default:
+      return ['config', 'events', 'profiles'];
+  }
+}
+
+function scheduleDeferred(fn: () => void, delayMs = 80): () => void {
+  const win = window as Window & {
+    requestIdleCallback?: (
+      cb: () => void,
+      opts?: { timeout: number }
+    ) => number;
+    cancelIdleCallback?: (id: number) => void;
+  };
+  if (typeof win.requestIdleCallback === 'function') {
+    const id = win.requestIdleCallback(fn, { timeout: 350 });
+    return () => {
+      if (typeof win.cancelIdleCallback === 'function') {
+        win.cancelIdleCallback(id);
+      }
+    };
+  }
+  const timer = window.setTimeout(fn, delayMs);
+  return () => window.clearTimeout(timer);
+}
+
+export function useFirestoreBoard(
+  enabled: boolean,
+  currentUser: User | null,
+  activeTab: TabKey = 'home',
+  optimisticUser: DisplayUserLike | null = null
+) {
+  const effectiveUser = currentUser ?? optimisticUser;
+  const effectiveUid = effectiveUser?.uid ?? null;
+  const initialSnapshotRef = useRef(readBoardSnapshot(effectiveUid));
+  const initialSnap = initialSnapshotRef.current;
+
+  const [hasCachedSnapshot, setHasCachedSnapshot] = useState<boolean>(() =>
+    Boolean(initialSnap)
+  );
+  const [anniversary, setAnniversary] = useState<AnniversaryConfig | null>(
+    () => initialSnap?.anniversary ?? null
+  );
+  const [pillTracker, setPillTracker] = useState<PillTrackerData>(
+    () => initialSnap?.pillTracker ?? EMPTY_PILL_TRACKER
+  );
+  const [expenseRecords, setExpenseRecords] = useState<ExpenseRecord[]>(
+    () => initialSnap?.expenseRecords ?? []
+  );
+  const [packingTemplates, setPackingTemplates] = useState<PackingTemplate[]>(
+    () => initialSnap?.packingTemplates ?? []
+  );
+  const [events, setEvents] = useState<BoardEvent[]>(
+    () => initialSnap?.events ?? []
+  );
+  const [items, setItems] = useState<WishItem[]>(
+    () => initialSnap?.items ?? []
+  );
+  const [profiles, setProfiles] = useState<UserProfile[]>(
+    () => initialSnap?.profiles ?? []
+  );
+  const [memories, setMemories] = useState<MemoryEntry[]>(
+    () => initialSnap?.memories ?? []
+  );
+  const [notes, setNotes] = useState<SharedNote[]>(
+    () => initialSnap?.notes ?? []
+  );
 
   const [configLoaded, setConfigLoaded] = useState(false);
   const [eventsLoaded, setEventsLoaded] = useState(false);
@@ -457,12 +543,56 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
   const [profilesLoaded, setProfilesLoaded] = useState(false);
   const [memoriesLoaded, setMemoriesLoaded] = useState(false);
   const [notesLoaded, setNotesLoaded] = useState(false);
+
+  const [serverSynced, setServerSynced] = useState<Record<CollectionKey, boolean>>({
+    config: false,
+    events: false,
+    items: false,
+    profiles: false,
+    memories: false,
+    notes: false,
+  });
+  const [syncTimedOut, setSyncTimedOut] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+
   const [pendingWrites, setPendingWrites] = useState(0);
   const [toast, setToast] = useState<ToastNotice | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const migrationCheckedRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
+  const initialTabRef = useRef<TabKey>(activeTab);
+
+  // 別アカウントへ切り替わった／ログアウトした場合はキャッシュ由来状態をリセット
+  useEffect(() => {
+    if (!effectiveUid) {
+      setHasCachedSnapshot(false);
+      setAnniversary(null);
+      setPillTracker(EMPTY_PILL_TRACKER);
+      setExpenseRecords([]);
+      setPackingTemplates([]);
+      setEvents([]);
+      setItems([]);
+      setProfiles([]);
+      setMemories([]);
+      setNotes([]);
+      return;
+    }
+
+    const snap = readBoardSnapshot(effectiveUid);
+    if (snap && !configLoaded && !eventsLoaded && !itemsLoaded) {
+      setAnniversary(snap.anniversary);
+      setPillTracker(snap.pillTracker);
+      setExpenseRecords(snap.expenseRecords);
+      setPackingTemplates(snap.packingTemplates);
+      setEvents(snap.events);
+      setItems(snap.items);
+      setProfiles(snap.profiles);
+      setMemories(snap.memories);
+      setNotes(snap.notes);
+      setHasCachedSnapshot(true);
+    }
+  }, [effectiveUid, configLoaded, eventsLoaded, itemsLoaded]);
 
   const showToast = useCallback((message: string) => {
     if (toastTimerRef.current !== null) {
@@ -504,6 +634,7 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
     [showToast]
   );
 
+  // アクティブタブ優先＋非アクティブ遅延購読（画面を消さず Stale-While-Revalidate）
   useEffect(() => {
     if (!enabled || !db) {
       setConfigLoaded(false);
@@ -512,265 +643,439 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
       setProfilesLoaded(false);
       setMemoriesLoaded(false);
       setNotesLoaded(false);
+      setServerSynced({
+        config: false,
+        events: false,
+        items: false,
+        profiles: false,
+        memories: false,
+        notes: false,
+      });
+      setSyncTimedOut(false);
       setError(null);
       return;
     }
 
     const firestore = db;
+    const unsubs: Array<() => void> = [];
+    let disposed = false;
 
-    // 記念日設定（app/config）
-    const unsubscribeConfig = onSnapshot(
-      doc(firestore, 'app', 'config'),
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const data = snapshot.data();
-          if (typeof data.anniversaryDate === 'string' && data.anniversaryDate) {
-            setAnniversary({
-              date: data.anniversaryDate,
-              label:
-                typeof data.anniversaryLabel === 'string' &&
-                data.anniversaryLabel.trim()
-                  ? data.anniversaryLabel.trim()
-                  : '記念日',
-              updatedAt:
-                typeof data.anniversaryUpdatedAt === 'number'
-                  ? data.anniversaryUpdatedAt
-                  : 0,
-            });
-          } else {
-            setAnniversary(null);
-          }
-          setPillTracker(parsePillTracker(data.pillTracker));
-          setExpenseRecords(parseExpenseRecords(data.expenseRecords));
-          setPackingTemplates(parsePackingTemplates(data.packingTemplates));
-        } else {
-          setAnniversary(null);
-          setPillTracker(EMPTY_PILL_TRACKER);
-          setExpenseRecords([]);
-          setPackingTemplates([]);
-        }
-        setConfigLoaded(true);
-      },
-      (err) => {
-        setError(formatFirestoreError(err));
-        setConfigLoaded(true);
+    const markSynced = (key: CollectionKey, fromCache: boolean) => {
+      if (!fromCache) {
+        setServerSynced((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
       }
-    );
+    };
 
-    // 予定一覧（events）
-    const eventsQuery = query(
-      collection(firestore, 'events'),
-      orderBy('date', 'asc')
-    );
-    const unsubscribeEvents = onSnapshot(
-      eventsQuery,
-      (snapshot) => {
-        const nextEvents: BoardEvent[] = snapshot.docs.map((docSnap) => {
-          const data = docSnap.data();
-          return {
-            id: docSnap.id,
-            title:
-              typeof data.title === 'string' && data.title.trim()
-                ? data.title
-                : '予定',
-            date: typeof data.date === 'string' ? data.date : '',
-            memo: typeof data.memo === 'string' ? data.memo : '',
-            emoji:
-              typeof data.emoji === 'string' && data.emoji.trim()
-                ? data.emoji
-                : 'calendar',
-            createdAt: typeof data.createdAt === 'number' ? data.createdAt : 0,
-            updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : 0,
-          };
-        });
-        setEvents(nextEvents);
-        setEventsLoaded(true);
+    // オフライン等でサーバー応答が返らない場合も4秒後に回転アイコンを静かに止める
+    const syncTimeoutId = window.setTimeout(() => {
+      setSyncTimedOut(true);
+    }, 4000);
 
-        // 旧 app/config の予定を1回だけ events コレクションへ自動引き継ぎ
-        if (snapshot.empty && !migrationCheckedRef.current) {
-          migrationCheckedRef.current = true;
-          void (async () => {
-            try {
-              const configRef = doc(firestore, 'app', 'config');
-              const configSnap = await getDoc(configRef);
-              if (!configSnap.exists()) return;
-              const data = configSnap.data();
-              if (data.migratedToEvents === true) return;
-              if (typeof data.targetDate !== 'string' || !data.targetDate) return;
+    const subscribeCollection = (key: CollectionKey) => {
+      if (disposed) return;
 
-              const now = Date.now();
-              await addDoc(collection(firestore, 'events'), {
-                title:
-                  typeof data.targetTitle === 'string' && data.targetTitle.trim()
-                    ? data.targetTitle.trim()
-                    : '次のデート',
-                date: data.targetDate,
-                memo: typeof data.memo === 'string' ? data.memo.trim() : '',
-                emoji: 'calendar',
-                createdAt: now,
-                updatedAt: now,
-              });
-              await setDoc(
-                configRef,
-                { migratedToEvents: true },
-                { merge: true }
-              );
-            } catch {
-              // 引き継ぎ失敗時はスキップ
+      if (key === 'config') {
+        unsubs.push(
+          onSnapshot(
+            doc(firestore, 'app', 'config'),
+            { includeMetadataChanges: true },
+            (snapshot) => {
+              if (snapshot.exists()) {
+                const data = snapshot.data();
+                if (
+                  typeof data.anniversaryDate === 'string' &&
+                  data.anniversaryDate
+                ) {
+                  setAnniversary({
+                    date: data.anniversaryDate,
+                    label:
+                      typeof data.anniversaryLabel === 'string' &&
+                      data.anniversaryLabel.trim()
+                        ? data.anniversaryLabel.trim()
+                        : '記念日',
+                    updatedAt:
+                      typeof data.anniversaryUpdatedAt === 'number'
+                        ? data.anniversaryUpdatedAt
+                        : 0,
+                  });
+                } else {
+                  setAnniversary(null);
+                }
+                setPillTracker(parsePillTracker(data.pillTracker));
+                setExpenseRecords(parseExpenseRecords(data.expenseRecords));
+                setPackingTemplates(
+                  parsePackingTemplates(data.packingTemplates)
+                );
+              } else {
+                setAnniversary(null);
+                setPillTracker(EMPTY_PILL_TRACKER);
+                setExpenseRecords([]);
+                setPackingTemplates([]);
+              }
+              setConfigLoaded(true);
+              markSynced('config', snapshot.metadata.fromCache);
+            },
+            (err) => {
+              setError(formatFirestoreError(err));
+              setConfigLoaded(true);
+              markSynced('config', false);
             }
-          })();
-        }
-      },
-      (err) => {
-        setError(formatFirestoreError(err));
-        setEventsLoaded(true);
+          )
+        );
+        return;
       }
-    );
 
-    // リスト（items）
-    const itemsQuery = query(
-      collection(firestore, 'items'),
-      orderBy('createdAt', 'desc')
-    );
-    const unsubscribeItems = onSnapshot(
-      itemsQuery,
-      (snapshot) => {
-        const nextItems: WishItem[] = snapshot.docs.map((docSnap) => {
-          const data = docSnap.data();
-          return {
-            id: docSnap.id,
-            title: typeof data.title === 'string' ? data.title : '',
-            category: isValidCategory(data.category) ? data.category : 'eat',
-            priority: isValidPriority(data.priority) ? data.priority : 'medium',
-            done: Boolean(data.done),
-            createdAt: typeof data.createdAt === 'number' ? data.createdAt : 0,
-          };
-        });
-        setItems(nextItems);
-        setItemsLoaded(true);
-      },
-      (err) => {
-        setError(formatFirestoreError(err));
-        setItemsLoaded(true);
-      }
-    );
+      if (key === 'events') {
+        const eventsQuery = query(
+          collection(firestore, 'events'),
+          orderBy('date', 'asc')
+        );
+        unsubs.push(
+          onSnapshot(
+            eventsQuery,
+            { includeMetadataChanges: true },
+            (snapshot) => {
+              const nextEvents: BoardEvent[] = snapshot.docs.map((docSnap) => {
+                const data = docSnap.data();
+                return {
+                  id: docSnap.id,
+                  title:
+                    typeof data.title === 'string' && data.title.trim()
+                      ? data.title
+                      : '予定',
+                  date: typeof data.date === 'string' ? data.date : '',
+                  memo: typeof data.memo === 'string' ? data.memo : '',
+                  emoji:
+                    typeof data.emoji === 'string' && data.emoji.trim()
+                      ? data.emoji
+                      : 'calendar',
+                  createdAt:
+                    typeof data.createdAt === 'number' ? data.createdAt : 0,
+                  updatedAt:
+                    typeof data.updatedAt === 'number' ? data.updatedAt : 0,
+                };
+              });
+              setEvents(nextEvents);
+              setEventsLoaded(true);
+              markSynced('events', snapshot.metadata.fromCache);
 
-    // プロフィール（profiles）
-    const unsubscribeProfiles = onSnapshot(
-      collection(firestore, 'profiles'),
-      (snapshot) => {
-        const nextProfiles: UserProfile[] = snapshot.docs.map((docSnap) => {
-          const data = docSnap.data();
-          const statusMessage =
-            typeof data.statusMessage === 'string' ? data.statusMessage : '';
-          const updatedAt =
-            typeof data.updatedAt === 'number' ? data.updatedAt : 0;
-          const statusUpdatedAt =
-            typeof data.statusUpdatedAt === 'number'
-              ? data.statusUpdatedAt
-              : statusMessage
-                ? updatedAt
-                : 0;
-          return {
-            uid: docSnap.id,
-            displayName:
-              typeof data.displayName === 'string' && data.displayName.trim()
-                ? data.displayName
-                : 'ユーザー',
-            statusMessage,
-            statusUpdatedAt,
-            partnerReaction: parsePartnerReaction(data.partnerReaction),
-            avatarType: data.avatarType === 'image' ? 'image' : 'emoji',
-            avatarEmoji:
-              typeof data.avatarEmoji === 'string' && data.avatarEmoji.trim()
-                ? data.avatarEmoji
-                : 'snowflake',
-            avatarBg: isValidAvatarBg(data.avatarBg) ? data.avatarBg : 'ice',
-            avatarImage:
-              typeof data.avatarImage === 'string' ? data.avatarImage : '',
-            updatedAt,
-          };
-        });
-        setProfiles(nextProfiles);
-        setProfilesLoaded(true);
-      },
-      (err) => {
-        setError(formatFirestoreError(err));
-        setProfilesLoaded(true);
-      }
-    );
+              // 旧 app/config の予定を1回だけ events コレクションへ自動引き継ぎ
+              if (
+                snapshot.empty &&
+                !snapshot.metadata.fromCache &&
+                !migrationCheckedRef.current
+              ) {
+                migrationCheckedRef.current = true;
+                void (async () => {
+                  try {
+                    const configRef = doc(firestore, 'app', 'config');
+                    const configSnap = await getDoc(configRef);
+                    if (!configSnap.exists()) return;
+                    const data = configSnap.data();
+                    if (data.migratedToEvents === true) return;
+                    if (
+                      typeof data.targetDate !== 'string' ||
+                      !data.targetDate
+                    ) {
+                      return;
+                    }
 
-    // デート記録（memories）
-    const memoriesQuery = query(
-      collection(firestore, 'memories'),
-      orderBy('date', 'desc')
-    );
-    const unsubscribeMemories = onSnapshot(
-      memoriesQuery,
-      (snapshot) => {
-        const nextMemories: MemoryEntry[] = snapshot.docs.map((docSnap) => {
-          const data = docSnap.data();
-          return {
-            id: docSnap.id,
-            title: typeof data.title === 'string' ? data.title : '',
-            date: typeof data.date === 'string' ? data.date : '',
-            place: typeof data.place === 'string' ? data.place : '',
-            note: typeof data.note === 'string' ? data.note : '',
-            photoDataUrl:
-              typeof data.photoDataUrl === 'string' ? data.photoDataUrl : '',
-            authorUid: typeof data.authorUid === 'string' ? data.authorUid : '',
-            createdAt: typeof data.createdAt === 'number' ? data.createdAt : 0,
-            updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : 0,
-          };
-        });
-        setMemories(nextMemories);
-        setMemoriesLoaded(true);
-      },
-      (err) => {
-        setError(formatFirestoreError(err));
-        setMemoriesLoaded(true);
+                    const now = Date.now();
+                    await addDoc(collection(firestore, 'events'), {
+                      title:
+                        typeof data.targetTitle === 'string' &&
+                        data.targetTitle.trim()
+                          ? data.targetTitle.trim()
+                          : '次のデート',
+                      date: data.targetDate,
+                      memo:
+                        typeof data.memo === 'string' ? data.memo.trim() : '',
+                      emoji: 'calendar',
+                      createdAt: now,
+                      updatedAt: now,
+                    });
+                    await setDoc(
+                      configRef,
+                      { migratedToEvents: true },
+                      { merge: true }
+                    );
+                  } catch {
+                    // 引き継ぎ失敗時はスキップ
+                  }
+                })();
+              }
+            },
+            (err) => {
+              setError(formatFirestoreError(err));
+              setEventsLoaded(true);
+              markSynced('events', false);
+            }
+          )
+        );
+        return;
       }
-    );
 
-    // 共有ノート（notes）
-    const notesQuery = query(
-      collection(firestore, 'notes'),
-      orderBy('updatedAt', 'desc')
-    );
-    const unsubscribeNotes = onSnapshot(
-      notesQuery,
-      (snapshot) => {
-        const nextNotes: SharedNote[] = snapshot.docs.map((docSnap) => {
-          const data = docSnap.data();
-          return {
-            id: docSnap.id,
-            title: typeof data.title === 'string' ? data.title : '',
-            body: typeof data.body === 'string' ? data.body : '',
-            tag: isValidNoteTag(data.tag) ? data.tag : 'memo',
-            url: typeof data.url === 'string' ? data.url : '',
-            pinned: Boolean(data.pinned),
-            createdAt: typeof data.createdAt === 'number' ? data.createdAt : 0,
-            updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : 0,
-          };
-        });
-        setNotes(nextNotes);
-        setNotesLoaded(true);
-      },
-      (err) => {
-        setError(formatFirestoreError(err));
-        setNotesLoaded(true);
+      if (key === 'items') {
+        const itemsQuery = query(
+          collection(firestore, 'items'),
+          orderBy('createdAt', 'desc')
+        );
+        unsubs.push(
+          onSnapshot(
+            itemsQuery,
+            { includeMetadataChanges: true },
+            (snapshot) => {
+              const nextItems: WishItem[] = snapshot.docs.map((docSnap) => {
+                const data = docSnap.data();
+                return {
+                  id: docSnap.id,
+                  title: typeof data.title === 'string' ? data.title : '',
+                  category: isValidCategory(data.category)
+                    ? data.category
+                    : 'eat',
+                  priority: isValidPriority(data.priority)
+                    ? data.priority
+                    : 'medium',
+                  done: Boolean(data.done),
+                  createdAt:
+                    typeof data.createdAt === 'number' ? data.createdAt : 0,
+                };
+              });
+              setItems(nextItems);
+              setItemsLoaded(true);
+              markSynced('items', snapshot.metadata.fromCache);
+            },
+            (err) => {
+              setError(formatFirestoreError(err));
+              setItemsLoaded(true);
+              markSynced('items', false);
+            }
+          )
+        );
+        return;
       }
-    );
+
+      if (key === 'profiles') {
+        unsubs.push(
+          onSnapshot(
+            collection(firestore, 'profiles'),
+            { includeMetadataChanges: true },
+            (snapshot) => {
+              const nextProfiles: UserProfile[] = snapshot.docs.map(
+                (docSnap) => {
+                  const data = docSnap.data();
+                  const statusMessage =
+                    typeof data.statusMessage === 'string'
+                      ? data.statusMessage
+                      : '';
+                  const updatedAt =
+                    typeof data.updatedAt === 'number' ? data.updatedAt : 0;
+                  const statusUpdatedAt =
+                    typeof data.statusUpdatedAt === 'number'
+                      ? data.statusUpdatedAt
+                      : statusMessage
+                        ? updatedAt
+                        : 0;
+                  return {
+                    uid: docSnap.id,
+                    displayName:
+                      typeof data.displayName === 'string' &&
+                      data.displayName.trim()
+                        ? data.displayName
+                        : 'ユーザー',
+                    statusMessage,
+                    statusUpdatedAt,
+                    partnerReaction: parsePartnerReaction(data.partnerReaction),
+                    avatarType: data.avatarType === 'image' ? 'image' : 'emoji',
+                    avatarEmoji:
+                      typeof data.avatarEmoji === 'string' &&
+                      data.avatarEmoji.trim()
+                        ? data.avatarEmoji
+                        : 'snowflake',
+                    avatarBg: isValidAvatarBg(data.avatarBg)
+                      ? data.avatarBg
+                      : 'ice',
+                    avatarImage:
+                      typeof data.avatarImage === 'string'
+                        ? data.avatarImage
+                        : '',
+                    updatedAt,
+                  };
+                }
+              );
+              setProfiles(nextProfiles);
+              setProfilesLoaded(true);
+              markSynced('profiles', snapshot.metadata.fromCache);
+            },
+            (err) => {
+              setError(formatFirestoreError(err));
+              setProfilesLoaded(true);
+              markSynced('profiles', false);
+            }
+          )
+        );
+        return;
+      }
+
+      if (key === 'memories') {
+        const memoriesQuery = query(
+          collection(firestore, 'memories'),
+          orderBy('date', 'desc')
+        );
+        unsubs.push(
+          onSnapshot(
+            memoriesQuery,
+            { includeMetadataChanges: true },
+            (snapshot) => {
+              const nextMemories: MemoryEntry[] = snapshot.docs.map(
+                (docSnap) => {
+                  const data = docSnap.data();
+                  return {
+                    id: docSnap.id,
+                    title: typeof data.title === 'string' ? data.title : '',
+                    date: typeof data.date === 'string' ? data.date : '',
+                    place: typeof data.place === 'string' ? data.place : '',
+                    note: typeof data.note === 'string' ? data.note : '',
+                    photoDataUrl:
+                      typeof data.photoDataUrl === 'string'
+                        ? data.photoDataUrl
+                        : '',
+                    authorUid:
+                      typeof data.authorUid === 'string' ? data.authorUid : '',
+                    createdAt:
+                      typeof data.createdAt === 'number' ? data.createdAt : 0,
+                    updatedAt:
+                      typeof data.updatedAt === 'number' ? data.updatedAt : 0,
+                  };
+                }
+              );
+              setMemories(nextMemories);
+              setMemoriesLoaded(true);
+              markSynced('memories', snapshot.metadata.fromCache);
+            },
+            (err) => {
+              setError(formatFirestoreError(err));
+              setMemoriesLoaded(true);
+              markSynced('memories', false);
+            }
+          )
+        );
+        return;
+      }
+
+      if (key === 'notes') {
+        const notesQuery = query(
+          collection(firestore, 'notes'),
+          orderBy('updatedAt', 'desc')
+        );
+        unsubs.push(
+          onSnapshot(
+            notesQuery,
+            { includeMetadataChanges: true },
+            (snapshot) => {
+              const nextNotes: SharedNote[] = snapshot.docs.map((docSnap) => {
+                const data = docSnap.data();
+                return {
+                  id: docSnap.id,
+                  title: typeof data.title === 'string' ? data.title : '',
+                  body: typeof data.body === 'string' ? data.body : '',
+                  tag: isValidNoteTag(data.tag) ? data.tag : 'memo',
+                  url: typeof data.url === 'string' ? data.url : '',
+                  pinned: Boolean(data.pinned),
+                  createdAt:
+                    typeof data.createdAt === 'number' ? data.createdAt : 0,
+                  updatedAt:
+                    typeof data.updatedAt === 'number' ? data.updatedAt : 0,
+                };
+              });
+              setNotes(nextNotes);
+              setNotesLoaded(true);
+              markSynced('notes', snapshot.metadata.fromCache);
+            },
+            (err) => {
+              setError(formatFirestoreError(err));
+              setNotesLoaded(true);
+              markSynced('notes', false);
+            }
+          )
+        );
+      }
+    };
+
+    const allKeys: CollectionKey[] = [
+      'config',
+      'events',
+      'items',
+      'profiles',
+      'notes',
+      'memories',
+    ];
+    const primaryKeys = getPrimaryCollectionsForTab(initialTabRef.current);
+    const secondaryKeys = allKeys.filter((k) => !primaryKeys.includes(k));
+
+    // 1. 現在アクティブなタブに必要なデータだけ即時購読
+    primaryKeys.forEach(subscribeCollection);
+
+    // 2. 非アクティブタブ（特に写真を含む memories）はアイドル時に裏側から購読
+    const cancelDeferred = scheduleDeferred(() => {
+      secondaryKeys.forEach(subscribeCollection);
+    }, 80);
 
     return () => {
-      unsubscribeConfig();
-      unsubscribeEvents();
-      unsubscribeItems();
-      unsubscribeProfiles();
-      unsubscribeMemories();
-      unsubscribeNotes();
+      disposed = true;
+      window.clearTimeout(syncTimeoutId);
+      cancelDeferred();
+      unsubs.forEach((fn) => fn());
     };
   }, [enabled]);
+
+  // 最新スナップショットを localStorage へデバウンス保存（次回リロード即時描画用）
+  useEffect(() => {
+    if (!enabled || !currentUser) return;
+    const anyLoaded =
+      configLoaded ||
+      eventsLoaded ||
+      itemsLoaded ||
+      profilesLoaded ||
+      memoriesLoaded ||
+      notesLoaded;
+    if (!anyLoaded) return;
+
+    const timer = window.setTimeout(() => {
+      writeBoardSnapshot(currentUser.uid, {
+        anniversary,
+        pillTracker,
+        expenseRecords,
+        packingTemplates,
+        events,
+        items,
+        profiles,
+        memories,
+        notes,
+      });
+      setHasCachedSnapshot(true);
+    }, 350);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    enabled,
+    currentUser,
+    configLoaded,
+    eventsLoaded,
+    itemsLoaded,
+    profilesLoaded,
+    memoriesLoaded,
+    notesLoaded,
+    anniversary,
+    pillTracker,
+    expenseRecords,
+    packingTemplates,
+    events,
+    items,
+    profiles,
+    memories,
+    notes,
+  ]);
 
   const autoProfileInitRef = useRef<string | null>(null);
 
@@ -799,15 +1104,61 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
   }, [enabled, profilesLoaded, profiles, currentUser]);
 
   const myProfile = useMemo(() => {
-    if (!currentUser) return createFallbackProfile(null);
-    const stored = profiles.find((p) => p.uid === currentUser.uid);
-    return stored ?? createFallbackProfile(currentUser);
-  }, [currentUser, profiles]);
+    if (!effectiveUser) return createFallbackProfile(null);
+    const stored = profiles.find((p) => p.uid === effectiveUser.uid);
+    return stored ?? createFallbackProfile(effectiveUser);
+  }, [effectiveUser, profiles]);
 
   const partnerProfile = useMemo(() => {
-    if (!currentUser) return null;
-    return profiles.find((p) => p.uid !== currentUser.uid) ?? null;
-  }, [currentUser, profiles]);
+    if (!effectiveUser) return null;
+    return profiles.find((p) => p.uid !== effectiveUser.uid) ?? null;
+  }, [effectiveUser, profiles]);
+
+  // ヘッダーの同期アイコンタップ用：画面を消さずにサーバーから最新を再取得
+  const refreshNow = useCallback(async () => {
+    if (!enabled || !db || isRefreshing) return;
+    const firestore = db;
+    setIsRefreshing(true);
+    setError(null);
+    try {
+      const targetKeys = Array.from(
+        new Set<CollectionKey>([
+          ...getPrimaryCollectionsForTab(activeTab),
+          'config',
+        ])
+      );
+      await Promise.all(
+        targetKeys.map(async (key) => {
+          if (key === 'config') {
+            await getDocFromServer(doc(firestore, 'app', 'config'));
+          } else if (key === 'events') {
+            await getDocsFromServer(
+              query(collection(firestore, 'events'), orderBy('date', 'asc'))
+            );
+          } else if (key === 'items') {
+            await getDocsFromServer(
+              query(collection(firestore, 'items'), orderBy('createdAt', 'desc'))
+            );
+          } else if (key === 'profiles') {
+            await getDocsFromServer(collection(firestore, 'profiles'));
+          } else if (key === 'memories') {
+            await getDocsFromServer(
+              query(collection(firestore, 'memories'), orderBy('date', 'desc'))
+            );
+          } else if (key === 'notes') {
+            await getDocsFromServer(
+              query(collection(firestore, 'notes'), orderBy('updatedAt', 'desc'))
+            );
+          }
+        })
+      );
+      showToast('最新データに同期しました');
+    } catch {
+      showToast('オフラインのためキャッシュを表示中です');
+    } finally {
+      setIsRefreshing(false);
+    }
+  }, [activeTab, enabled, isRefreshing, showToast]);
 
   const saveAnniversary = useCallback(
     async (date: string, label: string) => {
@@ -1627,13 +1978,18 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
 
   const tabReady: Record<TabKey, boolean> = useMemo(
     () => ({
-      home: !enabled || (configLoaded && eventsLoaded && profilesLoaded),
-      calendar: !enabled || (configLoaded && eventsLoaded),
-      list: !enabled || itemsLoaded,
-      memories: !enabled || memoriesLoaded,
-      notes: !enabled || (notesLoaded && configLoaded),
+      home:
+        hasCachedSnapshot ||
+        !enabled ||
+        (configLoaded && eventsLoaded && profilesLoaded),
+      calendar:
+        hasCachedSnapshot || !enabled || (configLoaded && eventsLoaded),
+      list: hasCachedSnapshot || !enabled || itemsLoaded,
+      memories: hasCachedSnapshot || !enabled || memoriesLoaded,
+      notes: hasCachedSnapshot || !enabled || (notesLoaded && configLoaded),
     }),
     [
+      hasCachedSnapshot,
       enabled,
       configLoaded,
       eventsLoaded,
@@ -1644,6 +2000,16 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
     ]
   );
 
+  const isOffline =
+    typeof navigator !== 'undefined' && navigator.onLine === false;
+  const activeTabPrimarySynced = useMemo(() => {
+    const required = getPrimaryCollectionsForTab(activeTab);
+    return required.every((k) => serverSynced[k]);
+  }, [activeTab, serverSynced]);
+
+  const isRevalidating =
+    enabled && !isOffline && !syncTimedOut && !activeTabPrimarySynced;
+  const isSyncing = isRefreshing || isRevalidating;
   const isSaving = pendingWrites > 0;
 
   return {
@@ -1660,10 +2026,13 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
     partnerProfile,
     loading,
     tabReady,
+    hasCachedSnapshot,
+    isSyncing,
     isSaving,
     toast,
     error,
     notifyToast: showToast,
+    refreshNow,
     saveAnniversary,
     savePillConfig,
     togglePillLog,

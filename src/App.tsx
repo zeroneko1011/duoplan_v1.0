@@ -14,6 +14,7 @@ import {
   LogOut,
   Monitor,
   Moon,
+  RefreshCw,
   ScanFace,
   Settings2,
   Sun,
@@ -35,29 +36,63 @@ import { useThemeMode, type ThemeMode } from './hooks/useThemeMode';
 import { downloadBackupJson } from './lib/backupExport';
 import { isFirebaseConfigured } from './lib/firebase';
 import { buildGeminiBoardContext } from './lib/geminiContext';
+import {
+  parseTabKey,
+  persistActiveTab,
+  resolveInitialTab,
+} from './lib/tabPersistence';
 import type { TabKey } from './types/board';
 
+const loadCalendarPage = () => import('./components/CalendarPage');
+const loadWishListSection = () => import('./components/WishListSection');
+const loadRouletteSection = () => import('./components/RouletteSection');
+const loadMemoriesPage = () => import('./components/MemoriesPage');
+const loadNotesPage = () => import('./components/NotesPage');
+const loadGeminiSheet = () => import('./components/GeminiSheet');
+
+function preloadTabChunk(tab: TabKey): void {
+  switch (tab) {
+    case 'calendar':
+      void loadCalendarPage();
+      break;
+    case 'list':
+      void loadWishListSection();
+      void loadRouletteSection();
+      break;
+    case 'memories':
+      void loadMemoriesPage();
+      break;
+    case 'notes':
+      void loadNotesPage();
+      break;
+    default:
+      break;
+  }
+}
+
+// ホーム以外のタブでリロードした直後にチャンク取得を最優先で並列開始する
+const INITIAL_TAB: TabKey = resolveInitialTab();
+if (INITIAL_TAB !== 'home') {
+  preloadTabChunk(INITIAL_TAB);
+}
+
 const CalendarPage = lazy(() =>
-  import('./components/CalendarPage').then((m) => ({ default: m.CalendarPage }))
+  loadCalendarPage().then((m) => ({ default: m.CalendarPage }))
 );
 const WishListSection = lazy(() =>
-  import('./components/WishListSection').then((m) => ({
-    default: m.WishListSection,
-  }))
+  loadWishListSection().then((m) => ({ default: m.WishListSection }))
 );
 const RouletteSection = lazy(() =>
-  import('./components/RouletteSection').then((m) => ({
-    default: m.RouletteSection,
-  }))
+  loadRouletteSection().then((m) => ({ default: m.RouletteSection }))
 );
 const MemoriesPage = lazy(() =>
-  import('./components/MemoriesPage').then((m) => ({ default: m.MemoriesPage }))
+  loadMemoriesPage().then((m) => ({ default: m.MemoriesPage }))
 );
 const NotesPage = lazy(() =>
-  import('./components/NotesPage').then((m) => ({ default: m.NotesPage }))
+  loadNotesPage().then((m) => ({ default: m.NotesPage }))
 );
 const GeminiSheet = lazy(() =>
-  import('./components/GeminiSheet').then((m) => ({ default: m.GeminiSheet }))
+  loadGeminiSheet().then((m) => ({ default: m.GeminiSheet }))
 );
 
 function getDaysDiff(dateStr: string): number | null {
@@ -78,7 +113,7 @@ function formatJapaneseDate(dateStr: string): string {
 }
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<TabKey>('home');
+  const [activeTab, setActiveTab] = useState<TabKey>(INITIAL_TAB);
   const [showSettingsPanel, setShowSettingsPanel] = useState(false);
   const [showGemini, setShowGemini] = useState(false);
   const [geminiMessages, setGeminiMessages] = useState<GeminiMessage[]>([]);
@@ -87,10 +122,12 @@ export function App() {
 
   const {
     user,
+    cachedSession,
     loading: authLoading,
     signingIn,
     authError,
     isAllowed,
+    isOptimisticAllowed,
     signInWithGoogle,
     logout,
   } = useAuth();
@@ -110,6 +147,9 @@ export function App() {
   } = useBiometricLock();
 
   const canSync = isFirebaseConfigured && !authLoading && isAllowed;
+  const canRenderApp =
+    isFirebaseConfigured && (isAllowed || isOptimisticAllowed);
+  const activeUserLike = user ?? (isOptimisticAllowed ? cachedSession : null);
 
   const {
     anniversary,
@@ -125,10 +165,13 @@ export function App() {
     partnerProfile,
     loading: boardLoading,
     tabReady,
+    hasCachedSnapshot,
+    isSyncing,
     isSaving,
     toast,
     error: boardError,
     notifyToast,
+    refreshNow,
     saveAnniversary,
     savePillConfig,
     togglePillLog,
@@ -163,7 +206,24 @@ export function App() {
     togglePackingItem,
     deletePackingItem,
     resetPackingChecks,
-  } = useFirestoreBoard(canSync, user);
+  } = useFirestoreBoard(canSync, user, activeTab, activeUserLike);
+
+  // ログイン済み表示中のみ URL ハッシュと sessionStorage を同期（認証リダイレクト中の URL を触らない）
+  useEffect(() => {
+    if (!canRenderApp) return;
+    persistActiveTab(activeTab);
+  }, [activeTab, canRenderApp]);
+
+  useEffect(() => {
+    const handleHashChange = () => {
+      const fromHash = parseTabKey(window.location.hash);
+      if (fromHash) {
+        setActiveTab(fromHash);
+      }
+    };
+    window.addEventListener('hashchange', handleHashChange);
+    return () => window.removeEventListener('hashchange', handleHashChange);
+  }, []);
 
   const nextUpcomingEvent = useMemo(() => {
     const upcoming = events
@@ -178,21 +238,26 @@ export function App() {
     [items]
   );
 
+  // Gemini シートを開いているときだけ文脈を構築し、通常操作・リロード時の計算コストを削減
   const geminiBoardContext = useMemo(
     () =>
-      buildGeminiBoardContext({
-        anniversary,
-        events,
-        items,
-        notes,
-        memories,
-        pillTracker,
-      }),
-    [anniversary, events, items, notes, memories, pillTracker]
+      showGemini
+        ? buildGeminiBoardContext({
+            anniversary,
+            events,
+            items,
+            notes,
+            memories,
+            pillTracker,
+          })
+        : '',
+    [showGemini, anniversary, events, items, notes, memories, pillTracker]
   );
 
   const handleTabChange = (nextTab: TabKey) => {
+    preloadTabChunk(nextTab);
     setActiveTab(nextTab);
+    persistActiveTab(nextTab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -231,30 +296,64 @@ export function App() {
     void logout();
   };
 
-  const isMainAppVisible =
-    isFirebaseConfigured && !authLoading && Boolean(user) && isAllowed && !isLocked;
+  const isMainAppVisible = canRenderApp && !isLocked;
+  const isHeaderSyncing = authLoading || isSyncing;
 
-  // ホーム描画後のアイドル時に他タブのチャンクを静かにプリロード
+  // 現在アクティブなタブを最優先し、非アクティブタブのチャンクはアイドル時に先読み
   useEffect(() => {
-    if (!isMainAppVisible || !tabReady.home) return;
-    const timer = window.setTimeout(() => {
-      void import('./components/CalendarPage');
-      void import('./components/WishListSection');
-      void import('./components/RouletteSection');
-      void import('./components/MemoriesPage');
-      void import('./components/NotesPage');
-    }, 1200);
+    if (!isMainAppVisible) return;
+    preloadTabChunk(activeTab);
+
+    const otherTabs: TabKey[] = (
+      ['calendar', 'list', 'memories', 'notes'] as TabKey[]
+    ).filter((t) => t !== activeTab);
+
+    const win = window as Window & {
+      requestIdleCallback?: (
+        cb: () => void,
+        opts?: { timeout: number }
+      ) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+
+    const runPreload = () => {
+      otherTabs.forEach(preloadTabChunk);
+    };
+
+    if (typeof win.requestIdleCallback === 'function') {
+      const idleId = win.requestIdleCallback(runPreload, { timeout: 1200 });
+      return () => {
+        if (typeof win.cancelIdleCallback === 'function') {
+          win.cancelIdleCallback(idleId);
+        }
+      };
+    }
+
+    const timer = window.setTimeout(runPreload, 700);
     return () => window.clearTimeout(timer);
-  }, [isMainAppVisible, tabReady.home]);
+  }, [isMainAppVisible, activeTab]);
 
   const renderContent = () => {
     if (!isFirebaseConfigured) {
       return <AuthScreen mode="unconfigured" />;
     }
-    if (authLoading) {
+    // WebAuthn 生体認証ロックは楽観的表示より常に最優先（セキュリティ維持）
+    if (isLocked && (canRenderApp || !authLoading)) {
+      if (canRenderApp) {
+        return (
+          <LockScreen
+            busy={lockBusy}
+            feedback={lockFeedback}
+            onUnlock={unlock}
+            onLogoutReset={handleLogoutFromLockScreen}
+          />
+        );
+      }
+    }
+    if (authLoading && !isOptimisticAllowed) {
       return <AuthScreen mode="loading" />;
     }
-    if (!user) {
+    if (!authLoading && !user) {
       return (
         <AuthScreen
           mode="login"
@@ -264,7 +363,7 @@ export function App() {
         />
       );
     }
-    if (!isAllowed) {
+    if (!authLoading && user && !isAllowed) {
       return <AuthScreen mode="unauthorized" user={user} onLogout={logout} />;
     }
     if (isLocked) {
@@ -291,8 +390,8 @@ export function App() {
           </div>
         )}
 
-        {/* 現在タブに必要なデータ未到達時のみスケルトン表示 */}
-        {!tabReady[activeTab] ? (
+        {/* キャッシュが一切ない初回のみスケルトンを表示。リロード時は既存表示を維持 */}
+        {!tabReady[activeTab] && !hasCachedSnapshot ? (
           <BoardSkeleton activeTab={activeTab} />
         ) : (
           <Suspense fallback={<BoardSkeleton activeTab={activeTab} />}>
@@ -302,7 +401,7 @@ export function App() {
             <ProfileSection
               myProfile={myProfile}
               partnerProfile={partnerProfile}
-              googlePhotoUrl={user.photoURL ?? ''}
+              googlePhotoUrl={activeUserLike?.photoURL ?? ''}
               onSave={saveMyProfile}
               onQuickStatus={updateMyStatus}
               onReactPartner={setPartnerReaction}
@@ -573,15 +672,25 @@ export function App() {
                 <GeminiSparkIcon className="w-3.5 h-3.5" />
               </button>
 
-              <span
-                className={`liquid-pill px-2.5 py-1.5 rounded-full text-[11px] font-medium flex items-center gap-1.5 ${
-                  isSaving
+              <button
+                type="button"
+                disabled={!canSync || isHeaderSyncing || isSaving}
+                onClick={() => void refreshNow()}
+                title="タップして最新データに同期"
+                aria-label="最新データに同期"
+                className={`liquid-pill px-2.5 py-1.5 rounded-full text-[11px] font-medium flex items-center gap-1.5 cursor-pointer disabled:cursor-default ${
+                  isSaving || isHeaderSyncing
                     ? 'text-[#2B7894] ring-1 ring-[#4AA3C2]/35'
                     : 'text-[#5C7A8C]'
                 }`}
               >
-                {boardLoading || isSaving ? (
+                {isSaving ? (
                   <Loader2
+                    className="w-3.5 h-3.5 text-[#4AA3C2] animate-spin"
+                    strokeWidth={1.75}
+                  />
+                ) : isHeaderSyncing || (boardLoading && !hasCachedSnapshot) ? (
+                  <RefreshCw
                     className="w-3.5 h-3.5 text-[#4AA3C2] animate-spin"
                     strokeWidth={1.75}
                   />
@@ -592,9 +701,15 @@ export function App() {
                   />
                 )}
                 <span>
-                  {boardLoading ? '読込中' : isSaving ? '保存中' : '同期済み'}
+                  {isSaving
+                    ? '保存中'
+                    : isHeaderSyncing
+                      ? '同期中'
+                      : boardLoading && !hasCachedSnapshot
+                        ? '読込中'
+                        : '同期済み'}
                 </span>
-              </span>
+              </button>
 
               <button
                 type="button"

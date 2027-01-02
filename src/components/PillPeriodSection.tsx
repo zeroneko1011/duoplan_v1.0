@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   Activity,
+  Bell,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -56,6 +57,7 @@ import { PillMissedGuideModal } from './PillMissedGuideModal';
 type PillPeriodSectionProps = {
   tracker: PillTrackerData;
   onSaveConfig: (input: PillConfigInput) => Promise<void>;
+  onSaveReminder: (enabled: boolean, time: string) => Promise<void>;
   onTogglePillLog: (dateStr: string) => Promise<void>;
   onSavePeriodRecord: (
     input: PeriodRecordInput,
@@ -111,6 +113,7 @@ function inferPresetId(tracker: PillTrackerData): PillPresetId {
 export function PillPeriodSection({
   tracker,
   onSaveConfig,
+  onSaveReminder,
   onTogglePillLog,
   onSavePeriodRecord,
   onDeletePeriodRecord,
@@ -167,6 +170,39 @@ export function PillPeriodSection({
 
   const [togglingDate, setTogglingDate] = useState<string | null>(null);
   const [updatingSheets, setUpdatingSheets] = useState(false);
+
+  // ピル定時通知 UI 状態
+  const storedPushReminderEnabled = Boolean(tracker.reminder?.enabled);
+  const storedPushReminderTime =
+    tracker.reminder?.time || tracker.config?.reminderTime || '22:00';
+  const [pushReminderTime, setPushReminderTime] = useState(
+    storedPushReminderTime
+  );
+  const [savingPushReminder, setSavingPushReminder] = useState(false);
+
+  useEffect(() => {
+    setPushReminderTime(storedPushReminderTime);
+  }, [storedPushReminderTime]);
+
+  const handleTogglePushReminder = async () => {
+    if (savingPushReminder) return;
+    setSavingPushReminder(true);
+    try {
+      await onSaveReminder(!storedPushReminderEnabled, pushReminderTime);
+    } finally {
+      setSavingPushReminder(false);
+    }
+  };
+
+  const handleSavePushReminderTime = async () => {
+    if (savingPushReminder || !pushReminderTime) return;
+    setSavingPushReminder(true);
+    try {
+      await onSaveReminder(true, pushReminderTime);
+    } finally {
+      setSavingPushReminder(false);
+    }
+  };
 
   const mode = resolveTrackingMode(tracker.config);
   const configDisplayName = useMemo(
@@ -1096,6 +1132,74 @@ export function PillPeriodSection({
               <span>PMS目安</span>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* 毎日の定時通知（ローズガラス・ピルモード時） */}
+      {tracker.config && mode === 'pill' && (
+        <div className="liquid-surface-rose rounded-2xl p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Bell
+                className="w-3.5 h-3.5 text-[#D47292] shrink-0"
+                strokeWidth={1.75}
+              />
+              <span className="text-xs font-semibold text-[#1E3A4C]">
+                毎日の定時通知
+              </span>
+              {storedPushReminderEnabled && (
+                <span className="px-2 py-0.5 rounded-full bg-[#F7DDE6]/90 text-[#9E4463] text-[10px] font-medium tabular-nums">
+                  {storedPushReminderTime}
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={storedPushReminderEnabled}
+              aria-label="ピルの毎日の定時通知"
+              disabled={savingPushReminder}
+              onClick={() => void handleTogglePushReminder()}
+              className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition cursor-pointer disabled:opacity-50 ${
+                storedPushReminderEnabled
+                  ? 'bg-[#D47292]'
+                  : 'bg-[#9E4463]/20'
+              }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition ${
+                  storedPushReminderEnabled ? 'translate-x-6' : 'translate-x-1'
+                }`}
+              />
+            </button>
+          </div>
+
+          {storedPushReminderEnabled && (
+            <div className="flex items-center gap-2 pt-0.5">
+              <input
+                type="time"
+                aria-label="ピル定時通知時刻"
+                value={pushReminderTime}
+                onChange={(e) => setPushReminderTime(e.target.value)}
+                className="liquid-input-rose flex-1 min-w-0 px-3 py-1.5 rounded-xl text-xs tabular-nums"
+              />
+              {pushReminderTime !== storedPushReminderTime && (
+                <button
+                  type="button"
+                  disabled={savingPushReminder}
+                  onClick={() => void handleSavePushReminderTime()}
+                  className="liquid-btn-rose px-3.5 py-2 rounded-xl text-xs font-medium shrink-0 cursor-pointer"
+                >
+                  {savingPushReminder ? '保存中...' : '時刻を保存'}
+                </button>
+              )}
+            </div>
+          )}
+
+          <p className="text-[10.5px] text-[#8F5368] leading-relaxed">
+            設定時刻に当日まだ服用記録がない場合のみ通知します（服用済み・休薬日はスキップ）
+          </p>
         </div>
       )}
 

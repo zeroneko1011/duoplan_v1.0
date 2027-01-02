@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import {
+  Bell,
   Calendar,
   CalendarPlus,
   MessageSquare,
@@ -9,7 +10,12 @@ import {
 import { EVENT_ICON_OPTIONS, type BoardEvent } from '../types/board';
 import type { EventInput } from '../hooks/useFirestoreBoard';
 import { downloadEventIcs, downloadEventsIcs } from '../lib/icsExport';
+import { formatEventReminderLabel } from '../lib/reminderCalc';
 import { EventIcon, normalizeEventIconKey } from './BoardIcons';
+import {
+  EventReminderFields,
+  createInitialEventReminder,
+} from './EventReminderFields';
 import { GlassDeleteButton } from './GlassActionButtons';
 
 type CountdownSectionProps = {
@@ -71,6 +77,9 @@ function EventForm({
   const [title, setTitle] = useState(initialValue.title);
   const [date, setDate] = useState(initialValue.date);
   const [memo, setMemo] = useState(initialValue.memo);
+  const [reminder, setReminder] = useState(() =>
+    createInitialEventReminder(initialValue.date, initialValue.reminder)
+  );
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e: FormEvent) => {
@@ -78,7 +87,13 @@ function EventForm({
     if (!title.trim() || !date || submitting) return;
     setSubmitting(true);
     try {
-      await onSubmit({ title, date, memo, emoji: iconKey });
+      await onSubmit({
+        title,
+        date,
+        memo,
+        emoji: iconKey,
+        reminder: reminder.enabled ? reminder : null,
+      });
     } finally {
       setSubmitting(false);
     }
@@ -154,6 +169,12 @@ function EventForm({
           className="liquid-input w-full px-3.5 py-2.5 rounded-2xl text-sm resize-none"
         />
       </div>
+
+      <EventReminderFields
+        eventDate={date}
+        value={reminder}
+        onChange={setReminder}
+      />
 
       <div className="flex gap-2 justify-end pt-1">
         <button
@@ -245,6 +266,7 @@ export function CountdownSection({
               date: event.date,
               memo: event.memo,
               emoji: event.emoji,
+              reminder: event.reminder,
             }}
             submitLabel="保存"
             onSubmit={async (input) => {
@@ -281,9 +303,17 @@ export function CountdownSection({
             <p className="text-[13.5px] font-medium text-[#1E3A4C] truncate">
               {event.title}
             </p>
-            <p className="text-[11px] text-[#5C7A8C] mt-0.5">
+            <p className="text-[11px] text-[#5C7A8C] mt-0.5 tabular-nums">
               {formatJapaneseDate(event.date)}
             </p>
+            {event.reminder?.enabled && (
+              <span className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#CFEBF8]/65 text-[#2B7894] text-[10px] font-medium tabular-nums">
+                <Bell className="w-2.5 h-2.5" strokeWidth={1.75} />
+                <span>
+                  {formatEventReminderLabel(event.date, event.reminder)}
+                </span>
+              </span>
+            )}
             {event.memo && (
               <p className="text-[11px] text-[#5C7A8C] mt-1 line-clamp-2 break-words">
                 {event.memo}
@@ -458,6 +488,7 @@ export function CountdownSection({
                 date: primaryEvent.event.date,
                 memo: primaryEvent.event.memo,
                 emoji: primaryEvent.event.emoji,
+                reminder: primaryEvent.event.reminder,
               }}
               submitLabel="保存"
               onSubmit={async (input) => {
@@ -546,6 +577,20 @@ export function CountdownSection({
                 <p className="text-xs text-[#5C7A8C] mt-2.5 tabular-nums">
                   {formatJapaneseDate(primaryEvent.event.date)}
                 </p>
+
+                {primaryEvent.event.reminder?.enabled && (
+                  <div className="mt-1.5 flex justify-center">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#CFEBF8]/65 text-[#2B7894] text-[10.5px] font-medium tabular-nums">
+                      <Bell className="w-3 h-3" strokeWidth={1.75} />
+                      <span>
+                        {formatEventReminderLabel(
+                          primaryEvent.event.date,
+                          primaryEvent.event.reminder
+                        )}
+                      </span>
+                    </span>
+                  </div>
+                )}
 
                 {primaryEvent.event.memo && (
                   <div className="mt-4 bg-white/60 border border-white/80 rounded-2xl px-3.5 py-2.5 text-left flex items-start gap-2">

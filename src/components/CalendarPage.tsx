@@ -1,6 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import {
   Activity,
+  Bell,
   CalendarDays,
   CalendarPlus,
   Check,
@@ -36,9 +37,14 @@ import {
   hasDailyHealthContent,
 } from '../lib/pillCalc';
 import { downloadEventIcs, downloadEventsIcs } from '../lib/icsExport';
+import { formatEventReminderLabel } from '../lib/reminderCalc';
 import { EventIcon } from './BoardIcons';
 import { CountdownSection } from './CountdownSection';
 import { DailyHealthEditor } from './DailyHealthEditor';
+import {
+  EventReminderFields,
+  createInitialEventReminder,
+} from './EventReminderFields';
 import { PillPeriodSection } from './PillPeriodSection';
 
 type CalendarPageProps = {
@@ -49,6 +55,7 @@ type CalendarPageProps = {
   onUpdate: (id: string, input: EventInput) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onSavePillConfig: (input: PillConfigInput) => Promise<void>;
+  onSavePillReminder: (enabled: boolean, time: string) => Promise<void>;
   onTogglePillLog: (dateStr: string) => Promise<void>;
   onSavePeriodRecord: (
     input: PeriodRecordInput,
@@ -87,6 +94,7 @@ export function CalendarPage({
   onUpdate,
   onDelete,
   onSavePillConfig,
+  onSavePillReminder,
   onTogglePillLog,
   onSavePeriodRecord,
   onDeletePeriodRecord,
@@ -111,6 +119,9 @@ export function CalendarPage({
   const [quickTitle, setQuickTitle] = useState('');
   const [quickMemo, setQuickMemo] = useState('');
   const [quickIcon, setQuickIcon] = useState<EventIconKey>('calendar');
+  const [quickReminder, setQuickReminder] = useState(() =>
+    createInitialEventReminder(todayStr)
+  );
   const [savingQuick, setSavingQuick] = useState(false);
 
   const eventCountByDate = useMemo(() => {
@@ -278,10 +289,12 @@ export function CalendarPage({
         date: selectedDate,
         memo: quickMemo,
         emoji: quickIcon,
+        reminder: quickReminder.enabled ? quickReminder : null,
       });
       setQuickTitle('');
       setQuickMemo('');
       setQuickIcon('calendar');
+      setQuickReminder(createInitialEventReminder(selectedDate));
       setShowQuickAdd(false);
     } finally {
       setSavingQuick(false);
@@ -567,7 +580,13 @@ export function CalendarPage({
               <button
                 type="button"
                 onClick={() => {
-                  setShowQuickAdd((prev) => !prev);
+                  setShowQuickAdd((prev) => {
+                    const next = !prev;
+                    if (next) {
+                      setQuickReminder(createInitialEventReminder(selectedDate));
+                    }
+                    return next;
+                  });
                   setShowHealthEditor(false);
                 }}
                 className="liquid-btn-primary px-3 py-1 rounded-full text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
@@ -706,6 +725,11 @@ export function CalendarPage({
                 placeholder="メモ（任意）"
                 className="liquid-input w-full px-3 py-2 rounded-xl text-xs"
               />
+              <EventReminderFields
+                eventDate={selectedDate}
+                value={quickReminder}
+                onChange={setQuickReminder}
+              />
               <div className="flex justify-end gap-1.5">
                 <button
                   type="button"
@@ -744,6 +768,14 @@ export function CalendarPage({
                       <p className="text-xs font-medium text-[#1E3A4C] break-words">
                         {ev.title}
                       </p>
+                      {ev.reminder?.enabled && (
+                        <span className="mt-0.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#CFEBF8]/65 text-[#2B7894] text-[10px] font-medium tabular-nums">
+                          <Bell className="w-2.5 h-2.5" strokeWidth={1.75} />
+                          <span>
+                            {formatEventReminderLabel(ev.date, ev.reminder)}
+                          </span>
+                        </span>
+                      )}
                       {ev.memo && (
                         <p className="text-[11px] text-[#5C7A8C] mt-0.5 break-words">
                           {ev.memo}
@@ -778,6 +810,7 @@ export function CalendarPage({
       <PillPeriodSection
         tracker={pillTracker}
         onSaveConfig={onSavePillConfig}
+        onSaveReminder={onSavePillReminder}
         onTogglePillLog={onTogglePillLog}
         onSavePeriodRecord={onSavePeriodRecord}
         onDeletePeriodRecord={onDeletePeriodRecord}

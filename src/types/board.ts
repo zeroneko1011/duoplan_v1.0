@@ -73,12 +73,24 @@ export const EVENT_ICON_OPTIONS: { key: EventIconKey; label: string }[] = [
   { key: 'snowflake', label: '季節' },
 ];
 
+export type EventReminderMode = 'day_before' | 'same_day' | 'custom_datetime';
+
+export type EventReminder = {
+  enabled: boolean;
+  mode: EventReminderMode;
+  time: string; // "HH:MM"（day_before / same_day 用）
+  customDateTime?: string; // "YYYY-MM-DDTHH:MM"（custom_datetime 用）
+  notifiedAt?: number | null;
+  notifiedTarget?: string;
+};
+
 export type BoardEvent = {
   id: string;
   title: string;
   date: string; // "YYYY-MM-DD"
   memo: string;
   emoji: string; // EventIconKey（旧絵文字データとも後方互換）
+  reminder?: EventReminder | null;
   createdAt: number;
   updatedAt: number;
 };
@@ -173,12 +185,24 @@ export type PartnerReaction = {
   updatedAt: number;
 };
 
+export type PushSubscriptionRecord = {
+  endpoint: string;
+  expirationTime: number | null;
+  keys: {
+    p256dh: string;
+    auth: string;
+  };
+  userAgent?: string;
+  updatedAt: number;
+};
+
 export type UserProfile = {
   uid: string;
   displayName: string;
   statusMessage: string;
   statusUpdatedAt?: number;
   partnerReaction?: PartnerReaction | null;
+  pushSubscriptions?: PushSubscriptionRecord[];
   avatarType: 'emoji' | 'image';
   avatarEmoji: string; // AvatarSymbolKey（旧絵文字データとも後方互換）
   avatarBg: AvatarBgKey;
@@ -626,8 +650,16 @@ export type PeriodRecord = {
   updatedAt: number;
 };
 
+export type PillReminderConfig = {
+  enabled: boolean;
+  time: string; // "HH:MM"（例: "22:00"）
+  lastNotifiedDate?: string; // "YYYY-MM-DD"（JST）
+  updatedAt?: number;
+};
+
 export type PillTrackerData = {
   config: PillConfig | null;
+  reminder?: PillReminderConfig | null;
   pillLogs: Record<string, PillLogEntry>; // key: "YYYY-MM-DD"
   periodRecords: PeriodRecord[];
   dailyLogs: Record<string, DailyHealthLog>; // key: "YYYY-MM-DD"

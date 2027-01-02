@@ -26,6 +26,8 @@ import type {
   CareRequestTag,
   Category,
   DailyHealthLog,
+  EventReminder,
+  EventReminderMode,
   ExpenseRecord,
   ExpenseSplitMode,
   HealthSymptom,
@@ -39,10 +41,12 @@ import type {
   PillConfig,
   PillLogEntry,
   PillPresetId,
+  PillReminderConfig,
   PillTrackerData,
   PillType,
   Priority,
   ProfileReactionKey,
+  PushSubscriptionRecord,
   SharedNote,
   TabKey,
   TrackingMode,
@@ -50,17 +54,19 @@ import type {
   WishItem,
 } from '../types/board';
 import { getCurrentTimeString } from '../lib/pillCalc';
+import { resolveEventReminderTarget } from '../lib/reminderCalc';
 
 export type EventInput = {
   title: string;
   date: string;
   memo: string;
   emoji: string;
+  reminder?: EventReminder | null;
 };
 
 export type ProfileInput = Omit<
   UserProfile,
-  'uid' | 'updatedAt' | 'statusUpdatedAt' | 'partnerReaction'
+  'uid' | 'updatedAt' | 'statusUpdatedAt' | 'partnerReaction' | 'pushSubscriptions'
 >;
 
 export type MemoryInput = {
@@ -109,10 +115,122 @@ export type ToastNotice = {
 
 const EMPTY_PILL_TRACKER: PillTrackerData = {
   config: null,
+  reminder: null,
   pillLogs: {},
   periodRecords: [],
   dailyLogs: {},
 };
+
+function isValidEventReminderMode(value: unknown): value is EventReminderMode {
+  return (
+    value === 'day_before' ||
+    value === 'same_day' ||
+    value === 'custom_datetime'
+  );
+}
+
+function parseEventReminder(raw: unknown): EventReminder | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const enabled = Boolean(r.enabled);
+  const mode: EventReminderMode = isValidEventReminderMode(r.mode)
+    ? r.mode
+    : 'day_before';
+  const time =
+    typeof r.time === 'string' && /^\d{2}:\d{2}$/.test(r.time)
+      ? r.time
+      : mode === 'same_day'
+        ? '08:00'
+        : '20:00';
+  const customDateTime =
+    typeof r.customDateTime === 'string' &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(r.customDateTime)
+      ? r.customDateTime
+      : '';
+  return {
+    enabled,
+    mode,
+    time,
+    ...(customDateTime ? { customDateTime } : {}),
+    notifiedAt: typeof r.notifiedAt === 'number' ? r.notifiedAt : null,
+    ...(typeof r.notifiedTarget === 'string' && r.notifiedTarget
+      ? { notifiedTarget: r.notifiedTarget }
+      : {}),
+  };
+}
+
+function parsePushSubscriptions(raw: unknown): PushSubscriptionRecord[] {
+  if (!Array.isArray(raw)) return [];
+  const list: PushSubscriptionRecord[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (typeof item !== 'object' || item === null) continue;
+    const s = item as Record<string, unknown>;
+    const endpoint = typeof s.endpoint === 'string' ? s.endpoint.trim() : '';
+    const keys =
+      typeof s.keys === 'object' && s.keys !== null
+        ? (s.keys as Record<string, unknown>)
+        : null;
+    const p256dh = typeof keys?.p256dh === 'string' ? keys.p256dh : '';
+    const auth = typeof keys?.auth === 'string' ? keys.auth : '';
+    if (!endpoint || !p256dh || !auth || seen.has(endpoint)) continue;
+    seen.add(endpoint);
+    list.push({
+      endpoint,
+      expirationTime:
+        typeof s.expirationTime === 'number' ? s.expirationTime : null,
+      keys: { p256dh, auth },
+      ...(typeof s.userAgent === 'string' ? { userAgent: s.userAgent } : {}),
+      updatedAt: typeof s.updatedAt === 'number' ? s.updatedAt : 0,
+    });
+  }
+  return list;
+}
+
+function sanitizeEventReminderForWrite(
+  eventDate: string,
+  reminder?: EventReminder | null,
+  previous?: EventReminder | null
+): EventReminder | null {
+  if (!reminder || !reminder.enabled) {
+    return null;
+  }
+  const mode: EventReminderMode = isValidEventReminderMode(reminder.mode)
+    ? reminder.mode
+    : 'day_before';
+  const time = /^\d{2}:\d{2}$/.test(reminder.time)
+    ? reminder.time
+    : mode === 'same_day'
+      ? '08:00'
+      : '20:00';
+  const customDateTime =
+    mode === 'custom_datetime' &&
+    reminder.customDateTime &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(reminder.customDateTime)
+      ? reminder.customDateTime
+      : '';
+
+  const draft: EventReminder = {
+    enabled: true,
+    mode,
+    time,
+    ...(customDateTime ? { customDateTime } : {}),
+  };
+
+  const nextTarget = resolveEventReminderTarget(eventDate, draft);
+  if (!nextTarget) return null;
+
+  const sameAsNotified =
+    previous?.notifiedTarget &&
+    previous.notifiedTarget === nextTarget &&
+    typeof previous.notifiedAt === 'number';
+
+  return {
+    ...draft,
+    notifiedAt: sameAsNotified ? previous.notifiedAt ?? null : null,
+    notifiedTarget: sameAsNotified ? previous.notifiedTarget : '',
+  };
+}
 
 function isValidPillType(value: unknown): value is PillType {
   return (
@@ -297,7 +415,24 @@ function parsePillTracker(raw: unknown): PillTrackerData {
     }
   }
 
-  return { config, pillLogs, periodRecords, dailyLogs };
+  let reminder: PillReminderConfig | null = null;
+  if (typeof obj.reminder === 'object' && obj.reminder !== null) {
+    const rm = obj.reminder as Record<string, unknown>;
+    const time =
+      typeof rm.time === 'string' && /^\d{2}:\d{2}$/.test(rm.time)
+        ? rm.time
+        : '22:00';
+    reminder = {
+      enabled: Boolean(rm.enabled),
+      time,
+      ...(typeof rm.lastNotifiedDate === 'string' && rm.lastNotifiedDate
+        ? { lastNotifiedDate: rm.lastNotifiedDate }
+        : {}),
+      ...(typeof rm.updatedAt === 'number' ? { updatedAt: rm.updatedAt } : {}),
+    };
+  }
+
+  return { config, reminder, pillLogs, periodRecords, dailyLogs };
 }
 
 function isValidCategory(value: unknown): value is Category {
@@ -749,6 +884,7 @@ export function useFirestoreBoard(
                     typeof data.emoji === 'string' && data.emoji.trim()
                       ? data.emoji
                       : 'calendar',
+                  reminder: parseEventReminder(data.reminder),
                   createdAt:
                     typeof data.createdAt === 'number' ? data.createdAt : 0,
                   updatedAt:
@@ -886,6 +1022,9 @@ export function useFirestoreBoard(
                     statusMessage,
                     statusUpdatedAt,
                     partnerReaction: parsePartnerReaction(data.partnerReaction),
+                    pushSubscriptions: parsePushSubscriptions(
+                      data.pushSubscriptions
+                    ),
                     avatarType: data.avatarType === 'image' ? 'image' : 'emoji',
                     avatarEmoji:
                       typeof data.avatarEmoji === 'string' &&
@@ -1233,6 +1372,54 @@ export function useFirestoreBoard(
     [pillTracker, runWrite]
   );
 
+  const savePillReminder = useCallback(
+    async (nextEnabled: boolean, nextTime: string) => {
+      if (!db) return;
+      const firestore = db;
+      const normalizedTime = /^\d{2}:\d{2}$/.test(nextTime)
+        ? nextTime
+        : '22:00';
+      const prev = pillTracker.reminder;
+      const timeChanged = prev?.time !== normalizedTime || !prev?.enabled;
+      const nextReminder: PillReminderConfig = {
+        enabled: nextEnabled,
+        time: normalizedTime,
+        ...(!timeChanged && prev?.lastNotifiedDate
+          ? { lastNotifiedDate: prev.lastNotifiedDate }
+          : {}),
+        updatedAt: Date.now(),
+      };
+      const nextConfig: PillConfig | null = pillTracker.config
+        ? {
+            ...pillTracker.config,
+            reminderTime: nextEnabled
+              ? normalizedTime
+              : pillTracker.config.reminderTime,
+            updatedAt: Date.now(),
+          }
+        : null;
+      const nextTracker: PillTrackerData = {
+        ...pillTracker,
+        config: nextConfig,
+        reminder: nextReminder,
+      };
+      await runWrite(
+        async () => {
+          await setDoc(
+            doc(firestore, 'app', 'config'),
+            { pillTracker: nextTracker },
+            { merge: true }
+          );
+        },
+        nextEnabled
+          ? `ピル定時通知を ${normalizedTime} に設定しました`
+          : 'ピル定時通知をオフにしました',
+        true
+      );
+    },
+    [pillTracker, runWrite]
+  );
+
   const updateRemainingSheets = useCallback(
     async (delta: number) => {
       if (!db || !pillTracker.config) return;
@@ -1407,12 +1594,17 @@ export function useFirestoreBoard(
       if (!trimmedTitle || !input.date) return;
       const firestore = db;
       const now = Date.now();
+      const reminder = sanitizeEventReminderForWrite(
+        input.date,
+        input.reminder
+      );
       await runWrite(async () => {
         await addDoc(collection(firestore, 'events'), {
           title: trimmedTitle,
           date: input.date,
           memo: input.memo.trim(),
           emoji: input.emoji || 'calendar',
+          reminder,
           createdAt: now,
           updatedAt: now,
         });
@@ -1427,17 +1619,24 @@ export function useFirestoreBoard(
       const trimmedTitle = input.title.trim();
       if (!trimmedTitle || !input.date) return;
       const firestore = db;
+      const existing = events.find((e) => e.id === id);
+      const reminder = sanitizeEventReminderForWrite(
+        input.date,
+        input.reminder,
+        existing?.reminder
+      );
       await runWrite(async () => {
         await updateDoc(doc(firestore, 'events', id), {
           title: trimmedTitle,
           date: input.date,
           memo: input.memo.trim(),
           emoji: input.emoji || 'calendar',
+          reminder,
           updatedAt: Date.now(),
         });
       }, '予定を更新しました');
     },
-    [runWrite]
+    [events, runWrite]
   );
 
   const deleteEvent = useCallback(
@@ -1513,6 +1712,57 @@ export function useFirestoreBoard(
       );
     },
     [currentUser, myProfile.displayName, runWrite]
+  );
+
+  const upsertMyPushSubscription = useCallback(
+    async (record: PushSubscriptionRecord) => {
+      if (!db || !currentUser || !record.endpoint) return;
+      const firestore = db;
+      const currentList = myProfile.pushSubscriptions ?? [];
+      const filtered = currentList.filter((s) => s.endpoint !== record.endpoint);
+      const nextList = [record, ...filtered].slice(0, 8);
+      await runWrite(
+        async () => {
+          await setDoc(
+            doc(firestore, 'profiles', currentUser.uid),
+            {
+              uid: currentUser.uid,
+              pushSubscriptions: nextList,
+              updatedAt: Date.now(),
+            },
+            { merge: true }
+          );
+        },
+        'この端末での通知を有効にしました',
+        true
+      );
+    },
+    [currentUser, myProfile.pushSubscriptions, runWrite]
+  );
+
+  const removeMyPushSubscription = useCallback(
+    async (endpoint: string) => {
+      if (!db || !currentUser || !endpoint) return;
+      const firestore = db;
+      const currentList = myProfile.pushSubscriptions ?? [];
+      const nextList = currentList.filter((s) => s.endpoint !== endpoint);
+      await runWrite(
+        async () => {
+          await setDoc(
+            doc(firestore, 'profiles', currentUser.uid),
+            {
+              uid: currentUser.uid,
+              pushSubscriptions: nextList,
+              updatedAt: Date.now(),
+            },
+            { merge: true }
+          );
+        },
+        'この端末での通知をオフにしました',
+        true
+      );
+    },
+    [currentUser, myProfile.pushSubscriptions, runWrite]
   );
 
   const setPartnerReaction = useCallback(
@@ -2035,6 +2285,7 @@ export function useFirestoreBoard(
     refreshNow,
     saveAnniversary,
     savePillConfig,
+    savePillReminder,
     togglePillLog,
     savePeriodRecord,
     deletePeriodRecord,
@@ -2046,6 +2297,8 @@ export function useFirestoreBoard(
     saveMyProfile,
     updateMyStatus,
     setPartnerReaction,
+    upsertMyPushSubscription,
+    removeMyPushSubscription,
     addItem,
     updateItem,
     toggleItem,

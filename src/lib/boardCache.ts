@@ -88,6 +88,7 @@ export function readBoardSnapshot(expectedUid: string | null): CachedBoardSnapsh
       anniversary: parsed.anniversary ?? null,
       pillTracker: {
         config: parsed.pillTracker.config ?? null,
+        reminder: parsed.pillTracker.reminder ?? null,
         pillLogs: parsed.pillTracker.pillLogs ?? {},
         periodRecords: Array.isArray(parsed.pillTracker.periodRecords)
           ? parsed.pillTracker.periodRecords

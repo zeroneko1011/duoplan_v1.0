@@ -1,0 +1,44 @@
+name: DuoPlan Reminders
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: duoplan-reminders
+  cancel-in-progress: false
+
+jobs:
+  trigger-reminders:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger DuoPlan reminder endpoint
+        env:
+          DUOPLAN_CRON_URL: ${{ secrets.DUOPLAN_CRON_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$DUOPLAN_CRON_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Error: DUOPLAN_CRON_URL または CRON_SECRET が GitHub Secrets に未設定です。"
+            exit 1
+          fi
+
+          BODY_FILE="$(mktemp)"
+          HTTP_STATUS="$(
+            curl -sS -o "$BODY_FILE" -w "%{http_code}" \
+              --max-time 25 \
+              -X POST \
+              -H "Authorization: Bearer ${CRON_SECRET}" \
+              -H "Content-Type: application/json" \
+              "$DUOPLAN_CRON_URL"
+          )"
+
+          echo "HTTP Status: ${HTTP_STATUS}"
+          cat "$BODY_FILE"
+          echo ""
+
+          if [ "$HTTP_STATUS" -lt 200 ] || [ "$HTTP_STATUS" -ge 300 ]; then
+            echo "Reminder request failed with HTTP ${HTTP_STATUS}"
+            exit 1
+          fi

@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Bell,
   BookOpen,
   Calendar,
   Check,
@@ -15,6 +16,7 @@ import {
   Moon,
   RefreshCw,
   ScanFace,
+  Send,
   Settings2,
   Sun,
 } from 'lucide-react';
@@ -31,6 +33,7 @@ import type { GeminiMessage } from './components/GeminiSheet';
 import { useAuth } from './hooks/useAuth';
 import { useBiometricLock } from './hooks/useBiometricLock';
 import { useFirestoreBoard } from './hooks/useFirestoreBoard';
+import { usePushNotifications } from './hooks/usePushNotifications';
 import { useThemeMode, type ThemeMode } from './hooks/useThemeMode';
 import { downloadBackupJson } from './lib/backupExport';
 import { isFirebaseConfigured } from './lib/firebase';
@@ -174,6 +177,7 @@ export function App() {
     refreshNow,
     saveAnniversary,
     savePillConfig,
+    savePillReminder,
     togglePillLog,
     savePeriodRecord,
     deletePeriodRecord,
@@ -185,6 +189,8 @@ export function App() {
     saveMyProfile,
     updateMyStatus,
     setPartnerReaction,
+    upsertMyPushSubscription,
+    removeMyPushSubscription,
     addItem,
     updateItem,
     toggleItem,
@@ -207,6 +213,25 @@ export function App() {
     deletePackingItem,
     resetPackingChecks,
   } = useFirestoreBoard(canSync, user, activeTab, activeUserLike);
+
+  const {
+    supported: isPushSupported,
+    needsHomeScreenInstall: pushNeedsHomeScreen,
+    isSubscribedOnThisDevice: pushEnabledOnDevice,
+    registeredDeviceCount: pushDeviceCount,
+    busy: pushBusy,
+    testing: pushTesting,
+    feedback: pushFeedback,
+    togglePush,
+    sendTestNotification,
+    clearFeedback: clearPushFeedback,
+  } = usePushNotifications({
+    user,
+    myProfile,
+    onUpsertSubscription: upsertMyPushSubscription,
+    onRemoveSubscription: removeMyPushSubscription,
+    onNotifyToast: notifyToast,
+  });
 
   // ログイン済み表示中のみ URL ハッシュと sessionStorage を同期（認証リダイレクト中の URL を触らない）
   useEffect(() => {
@@ -272,6 +297,7 @@ export function App() {
 
   const handleTogglePanel = () => {
     clearFeedback();
+    clearPushFeedback();
     setShowSettingsPanel((prev) => !prev);
   };
 
@@ -596,6 +622,7 @@ export function App() {
             onUpdate={updateEvent}
             onDelete={deleteEvent}
             onSavePillConfig={savePillConfig}
+            onSavePillReminder={savePillReminder}
             onTogglePillLog={togglePillLog}
             onSavePeriodRecord={savePeriodRecord}
             onDeletePeriodRecord={deletePeriodRecord}
@@ -843,6 +870,84 @@ export function App() {
                     );
                   })}
                 </div>
+              </div>
+
+              {/* Web Push 通知設定 */}
+              <div className="pt-3 border-t border-white/60 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="liquid-surface w-9 h-9 rounded-2xl flex items-center justify-center text-[#4AA3C2] shrink-0">
+                      <Bell className="w-4 h-4" strokeWidth={1.75} />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[12.5px] font-semibold text-[#1E3A4C]">
+                        通知を受け取る（この端末）
+                      </p>
+                      <p className="text-[10.5px] text-[#5C7A8C] mt-0.5">
+                        {pushNeedsHomeScreen
+                          ? 'ホーム画面に追加してから設定してください'
+                          : !isPushSupported
+                            ? 'この環境は Web Push 通知に未対応です'
+                            : pushEnabledOnDevice
+                              ? `受信オン（登録端末 ${pushDeviceCount}台）`
+                              : '予定リマインド・ピル定時通知を受け取ります'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={pushEnabledOnDevice}
+                    aria-label="通知を受け取る（この端末）"
+                    disabled={
+                      pushBusy ||
+                      !user ||
+                      (!isPushSupported && !pushEnabledOnDevice)
+                    }
+                    onClick={togglePush}
+                    className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                      pushEnabledOnDevice ? 'bg-[#4AA3C2]' : 'bg-[#1E3A4C]/15'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition ${
+                        pushEnabledOnDevice ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+
+                {(pushEnabledOnDevice || pushDeviceCount > 0) && user && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      disabled={pushTesting || pushBusy}
+                      onClick={() => void sendTestNotification()}
+                      className="liquid-pill inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium text-[#1E3A4C] cursor-pointer disabled:opacity-50"
+                    >
+                      <Send
+                        className="w-3 h-3 text-[#4AA3C2]"
+                        strokeWidth={1.75}
+                      />
+                      <span>
+                        {pushTesting ? '送信中...' : 'テスト通知を送る'}
+                      </span>
+                    </button>
+                  </div>
+                )}
+
+                {pushFeedback && (
+                  <div
+                    className={`rounded-2xl px-3.5 py-2.5 text-[11px] font-medium border ${
+                      pushFeedback.type === 'error'
+                        ? 'bg-rose-50/80 border-rose-200/80 text-rose-800'
+                        : 'bg-white/60 border-white/80 text-[#3B6B80]'
+                    }`}
+                  >
+                    {pushFeedback.text}
+                  </div>
+                )}
               </div>
 
               {/* Face ID / Touch ID ロック */}

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const LOCK_ENABLED_KEY = 'duoplan:lock-enabled';
 const CREDENTIAL_ID_KEY = 'duoplan:lock-credential-id';
+const AUTO_RELOCK_MS = 60 * 1000;
 
 function toBase64Url(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
@@ -71,6 +72,7 @@ export function useBiometricLock() {
   );
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<LockFeedback | null>(null);
+  const hiddenAtRef = useRef<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -112,6 +114,29 @@ export function useBiometricLock() {
       active = false;
     };
   }, []);
+
+  // バックグラウンドに60秒以上置かれた場合は復帰時に自動再ロック
+  useEffect(() => {
+    if (!lockEnabled || !isSupported || !credentialId) return;
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAtRef.current = Date.now();
+      } else if (document.visibilityState === 'visible') {
+        const hiddenAt = hiddenAtRef.current;
+        hiddenAtRef.current = null;
+        if (hiddenAt !== null && Date.now() - hiddenAt >= AUTO_RELOCK_MS) {
+          setFeedback(null);
+          setIsLocked(true);
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [lockEnabled, isSupported, credentialId]);
 
   const enableLock = useCallback(
     async (userId: string, userLabel: string) => {
@@ -167,7 +192,7 @@ export function useBiometricLock() {
         setLockEnabled(true);
         setFeedback({
           type: 'info',
-          text: 'Face ID / Touch ID ロックをONにしました。次回起動時からロックされます。',
+          text: 'Face ID / Touch ID ロックをONにしました。次回起動時およびバックグラウンド復帰時にロックされます。',
         });
       } catch (err) {
         const name =
@@ -206,6 +231,19 @@ export function useBiometricLock() {
       type: 'info',
       text: 'Face ID / Touch ID ロックをOFFにしました。',
     });
+  }, []);
+
+  const resetLockOnLogout = useCallback(() => {
+    try {
+      localStorage.removeItem(CREDENTIAL_ID_KEY);
+      localStorage.setItem(LOCK_ENABLED_KEY, 'false');
+    } catch {
+      // ignore storage errors
+    }
+    setCredentialId(null);
+    setLockEnabled(false);
+    setIsLocked(false);
+    setFeedback(null);
   }, []);
 
   const lockNow = useCallback(() => {
@@ -251,23 +289,18 @@ export function useBiometricLock() {
       if (name === 'NotAllowedError') {
         setFeedback({
           type: 'info',
-          text: '認証がキャンセルされました。もう一度試すかスキップしてください。',
+          text: '認証がキャンセルされました。もう一度 Face ID / Touch ID を試してください。',
         });
       } else {
         setFeedback({
           type: 'error',
-          text: '生体認証での解除に失敗しました。やり直すかスキップして開いてください。',
+          text: '生体認証での解除に失敗しました。再度お試しいただくか、ログアウトして Google で再ログインしてください。',
         });
       }
     } finally {
       setBusy(false);
     }
   }, [busy, credentialId, isSupported]);
-
-  const skipLock = useCallback(() => {
-    setFeedback(null);
-    setIsLocked(false);
-  }, []);
 
   const clearFeedback = useCallback(() => {
     setFeedback(null);
@@ -281,9 +314,9 @@ export function useBiometricLock() {
     feedback,
     enableLock,
     disableLock,
+    resetLockOnLogout,
     lockNow,
     unlock,
-    skipLock,
     clearFeedback,
   };
 }

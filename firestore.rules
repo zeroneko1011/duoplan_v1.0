@@ -24,5 +24,13 @@ service cloud.firestore {
       allow read: if isAllowedUser();
       allow write: if isAllowedUser() && request.auth.uid == profileUid;
     }
+
+    match /memories/{memoryId} {
+      allow read, write: if isAllowedUser();
+    }
+
+    match /notes/{noteId} {
+      allow read, write: if isAllowedUser();
+    }
   }
 }

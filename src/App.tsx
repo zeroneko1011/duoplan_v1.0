@@ -1,7 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  BookOpen,
+  Calendar,
+  ChevronRight,
   Cloud,
+  FileText,
+  ListChecks,
   Loader2,
   Lock,
   LockOpen,
@@ -10,16 +15,40 @@ import {
 } from 'lucide-react';
 import { AuthScreen } from './components/AuthScreen';
 import { LockScreen } from './components/LockScreen';
+import { BottomTabBar } from './components/BottomTabBar';
 import { ProfileSection } from './components/ProfileSection';
-import { CountdownSection } from './components/CountdownSection';
+import { AnniversaryCard } from './components/AnniversaryCard';
+import { CalendarPage } from './components/CalendarPage';
 import { WishListSection } from './components/WishListSection';
 import { RouletteSection } from './components/RouletteSection';
+import { MemoriesPage } from './components/MemoriesPage';
+import { NotesPage } from './components/NotesPage';
+import { EventIcon } from './components/BoardIcons';
 import { useAuth } from './hooks/useAuth';
 import { useBiometricLock } from './hooks/useBiometricLock';
 import { useFirestoreBoard } from './hooks/useFirestoreBoard';
 import { isFirebaseConfigured } from './lib/firebase';
+import type { TabKey } from './types/board';
+
+function getDaysDiff(dateStr: string): number | null {
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return null;
+  const target = new Date(parts[0], parts[1] - 1, parts[2]);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  return Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+function formatJapaneseDate(dateStr: string): string {
+  const parts = dateStr.split('-').map(Number);
+  if (parts.length !== 3 || parts.some((n) => Number.isNaN(n))) return dateStr;
+  const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+  const dow = ['日', '月', '火', '水', '木', '金', '土'][dt.getDay()];
+  return `${dt.getFullYear()}年${dt.getMonth() + 1}月${dt.getDate()}日（${dow}）`;
+}
 
 export function App() {
+  const [activeTab, setActiveTab] = useState<TabKey>('home');
   const [showLockPanel, setShowLockPanel] = useState(false);
 
   const {
@@ -40,21 +69,25 @@ export function App() {
     feedback: lockFeedback,
     enableLock,
     disableLock,
+    resetLockOnLogout,
     lockNow,
     unlock,
-    skipLock,
     clearFeedback,
   } = useBiometricLock();
 
   const canSync = isFirebaseConfigured && !authLoading && isAllowed;
 
   const {
+    anniversary,
     events,
     items,
+    memories,
+    notes,
     myProfile,
     partnerProfile,
     loading: boardLoading,
     error: boardError,
+    saveAnniversary,
     addEvent,
     updateEvent,
     deleteEvent,
@@ -63,7 +96,32 @@ export function App() {
     updateItem,
     toggleItem,
     deleteItem,
+    addMemory,
+    updateMemory,
+    deleteMemory,
+    addNote,
+    updateNote,
+    toggleNotePin,
+    deleteNote,
   } = useFirestoreBoard(canSync, user);
+
+  const nextUpcomingEvent = useMemo(() => {
+    const upcoming = events
+      .map((ev) => ({ event: ev, diffDays: getDaysDiff(ev.date) }))
+      .filter((x) => x.diffDays === null || x.diffDays >= 0)
+      .sort((a, b) => a.event.date.localeCompare(b.event.date));
+    return upcoming[0] ?? null;
+  }, [events]);
+
+  const remainingWishCount = useMemo(
+    () => items.filter((item) => !item.done).length,
+    [items]
+  );
+
+  const handleTabChange = (nextTab: TabKey) => {
+    setActiveTab(nextTab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleToggleLockSetting = () => {
     if (!user) return;
@@ -78,6 +136,14 @@ export function App() {
     clearFeedback();
     setShowLockPanel((prev) => !prev);
   };
+
+  const handleLogoutFromLockScreen = () => {
+    resetLockOnLogout();
+    void logout();
+  };
+
+  const isMainAppVisible =
+    isFirebaseConfigured && !authLoading && Boolean(user) && isAllowed && !isLocked;
 
   const renderContent = () => {
     if (!isFirebaseConfigured) {
@@ -105,8 +171,7 @@ export function App() {
           busy={lockBusy}
           feedback={lockFeedback}
           onUnlock={unlock}
-          onSkip={skipLock}
-          onDisableLock={disableLock}
+          onLogoutReset={handleLogoutFromLockScreen}
         />
       );
     }
@@ -115,7 +180,11 @@ export function App() {
       <div className="space-y-5">
         {/* ヘッダー */}
         <header className="flex items-center justify-between gap-2 px-0.5">
-          <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => handleTabChange('home')}
+            className="flex items-center gap-3 min-w-0 cursor-pointer"
+          >
             <img
               src="/pwa-192x192.png"
               alt="DuoPlan"
@@ -124,7 +193,7 @@ export function App() {
             <h1 className="text-[19px] font-semibold tracking-[-0.02em] text-[#1E3A4C]">
               DuoPlan
             </h1>
-          </div>
+          </button>
 
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="liquid-pill px-2.5 py-1.5 rounded-full text-[11px] font-medium text-[#5C7A8C] flex items-center gap-1.5">
@@ -186,8 +255,8 @@ export function App() {
                   </p>
                   <p className="text-[11px] text-[#5C7A8C] mt-0.5">
                     {isLockSupported === false
-                      ? 'この環境では未対応のため自動的にスキップされます'
-                      : '起動時に生体認証でロック解除します（この端末のみ）'}
+                      ? 'この環境は生体認証に未対応です'
+                      : '起動時とバックグラウンド復帰時に生体認証を要求します'}
                   </p>
                 </div>
               </div>
@@ -251,33 +320,194 @@ export function App() {
           </div>
         )}
 
-        {/* プロフィール＆ステータス */}
-        <ProfileSection
-          myProfile={myProfile}
-          partnerProfile={partnerProfile}
-          googlePhotoUrl={user.photoURL ?? ''}
-          onSave={saveMyProfile}
-        />
+        {/* タブ1: ホーム */}
+        {activeTab === 'home' && (
+          <div className="space-y-5">
+            <ProfileSection
+              myProfile={myProfile}
+              partnerProfile={partnerProfile}
+              googlePhotoUrl={user.photoURL ?? ''}
+              onSave={saveMyProfile}
+            />
 
-        {/* 予定カウントダウン */}
-        <CountdownSection
-          events={events}
-          onAdd={addEvent}
-          onUpdate={updateEvent}
-          onDelete={deleteEvent}
-        />
+            <AnniversaryCard
+              anniversary={anniversary}
+              onSave={saveAnniversary}
+            />
 
-        {/* リスト */}
-        <WishListSection
-          items={items}
-          onAdd={addItem}
-          onUpdate={updateItem}
-          onToggle={toggleItem}
-          onDelete={deleteItem}
-        />
+            {/* 次の予定サマリー */}
+            <section className="liquid-glass rounded-[28px] p-5 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Calendar
+                    className="w-4 h-4 text-[#4AA3C2]"
+                    strokeWidth={1.75}
+                  />
+                  <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-[#1E3A4C]">
+                    次の予定
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('calendar')}
+                  className="text-xs font-medium text-[#4AA3C2] inline-flex items-center gap-0.5 hover:opacity-80 cursor-pointer"
+                >
+                  <span>カレンダー</span>
+                  <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                </button>
+              </div>
 
-        {/* ルーレット */}
-        <RouletteSection items={items} />
+              {nextUpcomingEvent ? (
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('calendar')}
+                  className="liquid-surface w-full rounded-3xl p-4 text-left hover:bg-white/75 transition cursor-pointer"
+                >
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#CFEBF8]/65 text-[#1E3A4C] text-xs font-medium">
+                      <EventIcon
+                        iconKey={nextUpcomingEvent.event.emoji}
+                        className="w-3.5 h-3.5 text-[#377B96]"
+                      />
+                      <span>{nextUpcomingEvent.event.title}</span>
+                    </span>
+                    <span className="text-[11px] text-[#5C7A8C] tabular-nums">
+                      {formatJapaneseDate(nextUpcomingEvent.event.date)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-baseline justify-center gap-1.5 py-1.5">
+                    {nextUpcomingEvent.diffDays === 0 ? (
+                      <span className="px-3.5 py-1 rounded-full bg-[#4AA3C2] text-white text-sm font-medium">
+                        当日
+                      </span>
+                    ) : (
+                      <>
+                        <span className="text-xs font-medium text-[#5C7A8C]">
+                          あと
+                        </span>
+                        <span className="text-[54px] font-light tracking-[-0.04em] text-[#1E3A4C] tabular-nums leading-none">
+                          {nextUpcomingEvent.diffDays ?? 0}
+                        </span>
+                        <span className="text-sm font-medium text-[#5C7A8C]">
+                          日
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  {nextUpcomingEvent.event.memo && (
+                    <p className="text-xs text-[#5C7A8C] text-center mt-1.5 line-clamp-2">
+                      {nextUpcomingEvent.event.memo}
+                    </p>
+                  )}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => handleTabChange('calendar')}
+                  className="liquid-surface w-full rounded-3xl p-5 text-center text-xs text-[#5C7A8C] hover:bg-white/75 transition cursor-pointer"
+                >
+                  予定を追加する
+                </button>
+              )}
+            </section>
+
+            {/* 他タブへのクイック導線 */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                onClick={() => handleTabChange('list')}
+                className="liquid-glass rounded-[22px] p-3.5 text-left hover:bg-white/60 transition cursor-pointer"
+              >
+                <ListChecks
+                  className="w-4 h-4 text-[#4AA3C2] mb-2"
+                  strokeWidth={1.75}
+                />
+                <p className="text-[11px] text-[#5C7A8C]">リスト</p>
+                <p className="text-[15px] font-medium text-[#1E3A4C] tabular-nums mt-0.5">
+                  残り {remainingWishCount}件
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleTabChange('memories')}
+                className="liquid-glass rounded-[22px] p-3.5 text-left hover:bg-white/60 transition cursor-pointer"
+              >
+                <BookOpen
+                  className="w-4 h-4 text-[#4AA3C2] mb-2"
+                  strokeWidth={1.75}
+                />
+                <p className="text-[11px] text-[#5C7A8C]">記録</p>
+                <p className="text-[15px] font-medium text-[#1E3A4C] tabular-nums mt-0.5">
+                  {memories.length}件
+                </p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleTabChange('notes')}
+                className="liquid-glass rounded-[22px] p-3.5 text-left hover:bg-white/60 transition cursor-pointer"
+              >
+                <FileText
+                  className="w-4 h-4 text-[#4AA3C2] mb-2"
+                  strokeWidth={1.75}
+                />
+                <p className="text-[11px] text-[#5C7A8C]">ノート</p>
+                <p className="text-[15px] font-medium text-[#1E3A4C] tabular-nums mt-0.5">
+                  {notes.length}件
+                </p>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* タブ2: 予定（月間カレンダー＋予定一覧） */}
+        {activeTab === 'calendar' && (
+          <CalendarPage
+            events={events}
+            anniversary={anniversary}
+            onAdd={addEvent}
+            onUpdate={updateEvent}
+            onDelete={deleteEvent}
+          />
+        )}
+
+        {/* タブ3: リスト＆ルーレット */}
+        {activeTab === 'list' && (
+          <div className="space-y-5">
+            <WishListSection
+              items={items}
+              onAdd={addItem}
+              onUpdate={updateItem}
+              onToggle={toggleItem}
+              onDelete={deleteItem}
+            />
+            <RouletteSection items={items} />
+          </div>
+        )}
+
+        {/* タブ4: 記録（デート記録・ミニ日記） */}
+        {activeTab === 'memories' && (
+          <MemoriesPage
+            memories={memories}
+            onAdd={addMemory}
+            onUpdate={updateMemory}
+            onDelete={deleteMemory}
+          />
+        )}
+
+        {/* タブ5: ノート（共有ノート・しおり） */}
+        {activeTab === 'notes' && (
+          <NotesPage
+            notes={notes}
+            onAdd={addNote}
+            onUpdate={updateNote}
+            onTogglePin={toggleNotePin}
+            onDelete={deleteNote}
+          />
+        )}
       </div>
     );
   };
@@ -298,6 +528,10 @@ export function App() {
       <main className="relative z-10 max-w-md mx-auto safe-area-main">
         {renderContent()}
       </main>
+
+      {isMainAppVisible && (
+        <BottomTabBar activeTab={activeTab} onChange={handleTabChange} />
+      )}
     </div>
   );
 }

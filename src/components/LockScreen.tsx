@@ -1,20 +1,18 @@
-import { ScanFace, Unlock } from 'lucide-react';
+import { LogOut, ScanFace, Unlock } from 'lucide-react';
 import type { LockFeedback } from '../hooks/useBiometricLock';
 
 type LockScreenProps = {
   busy: boolean;
   feedback: LockFeedback | null;
   onUnlock: () => void;
-  onSkip: () => void;
-  onDisableLock: () => void;
+  onLogoutReset: () => void;
 };
 
 export function LockScreen({
   busy,
   feedback,
   onUnlock,
-  onSkip,
-  onDisableLock,
+  onLogoutReset,
 }: LockScreenProps) {
   return (
     <div className="min-h-[82dvh] flex flex-col items-center justify-center">
@@ -25,7 +23,7 @@ export function LockScreen({
 
         <h1 className="text-lg font-semibold text-[#1E3A4C] mb-1">ロック中</h1>
         <p className="text-xs text-[#5C7A8C] mb-6">
-          Face ID または Touch ID で解除してください
+          Face ID または Touch ID でロックを解除してください
         </p>
 
         {feedback && (
@@ -47,25 +45,18 @@ export function LockScreen({
           className="liquid-btn-primary w-full py-3.5 rounded-2xl text-sm font-medium flex items-center justify-center gap-2 cursor-pointer"
         >
           <Unlock className="w-4 h-4" strokeWidth={1.75} />
-          <span>{busy ? '認証中...' : 'ロックを解除'}</span>
+          <span>{busy ? '認証中...' : 'Face ID / Touch ID で解除'}</span>
         </button>
 
-        <div className="mt-4 flex flex-col gap-1">
+        <div className="mt-5 pt-4 border-t border-white/60">
           <button
             type="button"
-            onClick={onSkip}
+            onClick={onLogoutReset}
             disabled={busy}
-            className="w-full py-2 rounded-2xl text-xs font-medium text-[#5C7A8C] hover:text-[#1E3A4C] hover:bg-white/55 transition cursor-pointer"
+            className="w-full py-2 rounded-2xl text-[11px] font-medium text-[#7D99AA] hover:text-[#1E3A4C] hover:bg-white/50 transition inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            スキップして開く
-          </button>
-          <button
-            type="button"
-            onClick={onDisableLock}
-            disabled={busy}
-            className="w-full py-1.5 rounded-2xl text-[11px] text-[#7D99AA] hover:text-[#5C7A8C] transition cursor-pointer"
-          >
-            ロックをオフにする
+            <LogOut className="w-3.5 h-3.5" strokeWidth={1.75} />
+            <span>解除できない場合はログアウトして再ログイン</span>
           </button>
         </div>
       </div>

@@ -300,7 +300,7 @@ export function App() {
         </div>
       </div>
 
-      <main className="relative z-10 max-w-md mx-auto px-4 py-6 pb-16">
+      <main className="relative z-10 max-w-md mx-auto safe-area-main">
         {renderContent()}
       </main>
     </div>

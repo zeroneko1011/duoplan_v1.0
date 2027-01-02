@@ -1,12 +1,25 @@
 @import "tailwindcss";
 
 @layer base {
+  html {
+    background-color: #EAF6FF;
+  }
+
   body {
     font-family: 'M PLUS Rounded 1c', sans-serif;
     background: linear-gradient(180deg, #EAF6FF 0%, #F5FBFF 45%, #E3F4FC 100%);
     color: #2C4966;
     min-height: 100vh;
+    min-height: 100dvh;
   }
+}
+
+/* iPhone ダイナミックアイランド・ノッチ・ホームバー回避用セーフエリア余白 */
+.safe-area-main {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 1.5rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 4rem);
+  padding-left: calc(env(safe-area-inset-left, 0px) + 1rem);
+  padding-right: calc(env(safe-area-inset-right, 0px) + 1rem);
 }
 
 /* グレイシア風の柔らかいガラス・カード表現 */

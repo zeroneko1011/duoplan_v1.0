@@ -240,153 +240,6 @@ export function App() {
 
     return (
       <div className="space-y-5">
-        {/* ヘッダー */}
-        <header className="flex items-center justify-between gap-2 px-0.5">
-          <button
-            type="button"
-            onClick={() => handleTabChange('home')}
-            className="flex items-center gap-3 min-w-0 cursor-pointer"
-          >
-            <img
-              src="/pwa-192x192.png"
-              alt="DuoPlan"
-              className="w-9 h-9 rounded-[11px] object-cover ring-1 ring-white/80 shadow-[0_4px_12px_-4px_rgba(30,58,76,0.22)] shrink-0"
-            />
-            <h1 className="text-[19px] font-semibold tracking-[-0.02em] text-[#1E3A4C]">
-              DuoPlan
-            </h1>
-          </button>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setShowGemini(true)}
-              title="Gemini に相談"
-              aria-label="Gemini に相談"
-              className="liquid-pill p-2 rounded-full cursor-pointer"
-            >
-              <GeminiSparkIcon className="w-3.5 h-3.5" />
-            </button>
-
-            <span
-              className={`liquid-pill px-2.5 py-1.5 rounded-full text-[11px] font-medium flex items-center gap-1.5 ${
-                isSaving ? 'text-[#2B7894] ring-1 ring-[#4AA3C2]/35' : 'text-[#5C7A8C]'
-              }`}
-            >
-              {boardLoading || isSaving ? (
-                <Loader2
-                  className="w-3.5 h-3.5 text-[#4AA3C2] animate-spin"
-                  strokeWidth={1.75}
-                />
-              ) : (
-                <Cloud
-                  className="w-3.5 h-3.5 text-[#4AA3C2]"
-                  strokeWidth={1.75}
-                />
-              )}
-              <span>
-                {boardLoading ? '読込中' : isSaving ? '保存中' : '同期済み'}
-              </span>
-            </span>
-
-            <button
-              type="button"
-              onClick={handleTogglePanel}
-              title="生体認証ロック設定"
-              aria-label="生体認証ロック設定"
-              className={`liquid-pill p-2 rounded-full cursor-pointer ${
-                showLockPanel || lockEnabled
-                  ? 'text-[#4AA3C2] ring-1 ring-[#4AA3C2]/35'
-                  : 'text-[#5C7A8C] hover:text-[#1E3A4C]'
-              }`}
-            >
-              {lockEnabled ? (
-                <Lock className="w-3.5 h-3.5" strokeWidth={1.75} />
-              ) : (
-                <LockOpen className="w-3.5 h-3.5" strokeWidth={1.75} />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={logout}
-              title="ログアウト"
-              aria-label="ログアウト"
-              className="liquid-pill p-2 rounded-full text-[#5C7A8C] hover:text-[#1E3A4C] cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" strokeWidth={1.75} />
-            </button>
-          </div>
-        </header>
-
-        {/* 生体認証ロック設定パネル */}
-        {showLockPanel && (
-          <section className="liquid-glass rounded-[24px] p-4 space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <span className="liquid-surface w-9 h-9 rounded-2xl flex items-center justify-center text-[#4AA3C2] shrink-0">
-                  <ScanFace className="w-4 h-4" strokeWidth={1.75} />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[13px] font-semibold text-[#1E3A4C]">
-                    Face ID / Touch ID ロック
-                  </p>
-                  <p className="text-[11px] text-[#5C7A8C] mt-0.5">
-                    {isLockSupported === false
-                      ? 'この環境は生体認証に未対応です'
-                      : '起動時とバックグラウンド復帰時に生体認証を要求します'}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                role="switch"
-                aria-checked={lockEnabled}
-                disabled={lockBusy || (isLockSupported === false && !lockEnabled)}
-                onClick={handleToggleLockSetting}
-                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-                  lockEnabled ? 'bg-[#4AA3C2]' : 'bg-[#1E3A4C]/15'
-                }`}
-              >
-                <span
-                  className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition ${
-                    lockEnabled ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-                />
-              </button>
-            </div>
-
-            {lockEnabled && isLockSupported && (
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowLockPanel(false);
-                    lockNow();
-                  }}
-                  className="liquid-pill inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium text-[#1E3A4C] cursor-pointer"
-                >
-                  <Lock className="w-3 h-3 text-[#4AA3C2]" strokeWidth={1.75} />
-                  <span>今すぐロック</span>
-                </button>
-              </div>
-            )}
-
-            {lockFeedback && (
-              <div
-                className={`rounded-2xl px-3.5 py-2.5 text-[11px] font-medium border ${
-                  lockFeedback.type === 'error'
-                    ? 'bg-rose-50/80 border-rose-200/80 text-rose-800'
-                    : 'bg-white/60 border-white/80 text-[#3B6B80]'
-                }`}
-              >
-                {lockFeedback.text}
-              </div>
-            )}
-          </section>
-        )}
-
         {/* Firestore エラーバナー */}
         {boardError && (
           <div className="rounded-2xl bg-rose-50/85 backdrop-blur-xl border border-rose-200/80 px-4 py-3 text-xs font-medium text-rose-800 flex items-start gap-2.5 shadow-sm">
@@ -621,18 +474,198 @@ export function App() {
         <div className="absolute -bottom-24 right-[-10%] w-[320px] h-[320px] rounded-full bg-[#4AA3C2]/14 blur-[100px]" />
       </div>
 
-      <main className="relative z-10 max-w-md mx-auto safe-area-main">
+      {/* 固定ヘッダー */}
+      {isMainAppVisible && (
+        <header className="fixed top-0 inset-x-0 z-40 liquid-header">
+          <div className="max-w-md mx-auto flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setShowLockPanel(false);
+                handleTabChange('home');
+              }}
+              className="flex items-center gap-3 min-w-0 cursor-pointer"
+            >
+              <img
+                src="/pwa-192x192.png"
+                alt="DuoPlan"
+                className="w-9 h-9 rounded-[11px] object-cover ring-1 ring-white/80 shadow-[0_4px_12px_-4px_rgba(30,58,76,0.22)] shrink-0"
+              />
+              <h1 className="text-[19px] font-semibold tracking-[-0.02em] text-[#1E3A4C]">
+                DuoPlan
+              </h1>
+            </button>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLockPanel(false);
+                  setShowGemini(true);
+                }}
+                title="Gemini に相談"
+                aria-label="Gemini に相談"
+                className="liquid-pill p-2 rounded-full cursor-pointer"
+              >
+                <GeminiSparkIcon className="w-3.5 h-3.5" />
+              </button>
+
+              <span
+                className={`liquid-pill px-2.5 py-1.5 rounded-full text-[11px] font-medium flex items-center gap-1.5 ${
+                  isSaving
+                    ? 'text-[#2B7894] ring-1 ring-[#4AA3C2]/35'
+                    : 'text-[#5C7A8C]'
+                }`}
+              >
+                {boardLoading || isSaving ? (
+                  <Loader2
+                    className="w-3.5 h-3.5 text-[#4AA3C2] animate-spin"
+                    strokeWidth={1.75}
+                  />
+                ) : (
+                  <Cloud
+                    className="w-3.5 h-3.5 text-[#4AA3C2]"
+                    strokeWidth={1.75}
+                  />
+                )}
+                <span>
+                  {boardLoading ? '読込中' : isSaving ? '保存中' : '同期済み'}
+                </span>
+              </span>
+
+              <button
+                type="button"
+                onClick={handleTogglePanel}
+                title="生体認証ロック設定"
+                aria-label="生体認証ロック設定"
+                className={`liquid-pill p-2 rounded-full cursor-pointer ${
+                  showLockPanel || lockEnabled
+                    ? 'text-[#4AA3C2] ring-1 ring-[#4AA3C2]/35'
+                    : 'text-[#5C7A8C] hover:text-[#1E3A4C]'
+                }`}
+              >
+                {lockEnabled ? (
+                  <Lock className="w-3.5 h-3.5" strokeWidth={1.75} />
+                ) : (
+                  <LockOpen className="w-3.5 h-3.5" strokeWidth={1.75} />
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={logout}
+                title="ログアウト"
+                aria-label="ログアウト"
+                className="liquid-pill p-2 rounded-full text-[#5C7A8C] hover:text-[#1E3A4C] cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </button>
+            </div>
+          </div>
+        </header>
+      )}
+
+      {/* 固定ヘッダー直下の生体認証ロック設定パネル */}
+      {isMainAppVisible && showLockPanel && (
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => setShowLockPanel(false)}
+            className="fixed inset-0 z-30"
+          />
+          <div
+            className="fixed inset-x-0 z-40 px-4 pointer-events-none"
+            style={{ top: 'calc(env(safe-area-inset-top, 0px) + 4.125rem)' }}
+          >
+            <section
+              className="liquid-glass max-w-md mx-auto rounded-[24px] p-4 space-y-3 pointer-events-auto"
+              style={{ background: 'rgba(248, 252, 255, 0.86)' }}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="liquid-surface w-9 h-9 rounded-2xl flex items-center justify-center text-[#4AA3C2] shrink-0">
+                    <ScanFace className="w-4 h-4" strokeWidth={1.75} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[13px] font-semibold text-[#1E3A4C]">
+                      Face ID / Touch ID ロック
+                    </p>
+                    <p className="text-[11px] text-[#5C7A8C] mt-0.5">
+                      {isLockSupported === false
+                        ? 'この環境は生体認証に未対応です'
+                        : '起動時とバックグラウンド復帰時に生体認証を要求します'}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={lockEnabled}
+                  disabled={
+                    lockBusy || (isLockSupported === false && !lockEnabled)
+                  }
+                  onClick={handleToggleLockSetting}
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                    lockEnabled ? 'bg-[#4AA3C2]' : 'bg-[#1E3A4C]/15'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-sm transition ${
+                      lockEnabled ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
+              {lockEnabled && isLockSupported && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowLockPanel(false);
+                      lockNow();
+                    }}
+                    className="liquid-pill inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium text-[#1E3A4C] cursor-pointer"
+                  >
+                    <Lock className="w-3 h-3 text-[#4AA3C2]" strokeWidth={1.75} />
+                    <span>今すぐロック</span>
+                  </button>
+                </div>
+              )}
+
+              {lockFeedback && (
+                <div
+                  className={`rounded-2xl px-3.5 py-2.5 text-[11px] font-medium border ${
+                    lockFeedback.type === 'error'
+                      ? 'bg-rose-50/80 border-rose-200/80 text-rose-800'
+                      : 'bg-white/60 border-white/80 text-[#3B6B80]'
+                  }`}
+                >
+                  {lockFeedback.text}
+                </div>
+              )}
+            </section>
+          </div>
+        </>
+      )}
+
+      <main
+        className={`relative z-10 max-w-md mx-auto ${
+          isMainAppVisible ? 'safe-area-main-fixed' : 'safe-area-main'
+        }`}
+      >
         {renderContent()}
       </main>
 
-      {/* iOS 風フローティング保存完了トースト */}
+      {/* 固定ヘッダー直下のフローティング保存完了トースト */}
       {isMainAppVisible && toast && (
         <div
           key={toast.id}
           role="status"
           aria-live="polite"
           className="toast-in fixed left-1/2 z-50 pointer-events-none"
-          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 4.25rem)' }}
         >
           <div className="liquid-tabbar rounded-full px-3.5 py-2 flex items-center gap-2 text-xs font-medium text-[#1E3A4C] whitespace-nowrap">
             <Check className="w-3.5 h-3.5 text-[#4AA3C2]" strokeWidth={2.2} />

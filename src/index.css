@@ -35,6 +35,29 @@
   padding-right: calc(env(safe-area-inset-right, 0px) + 1rem);
 }
 
+/* 固定ヘッダー表示時のメイン余白 */
+.safe-area-main-fixed {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 4.75rem);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 6.75rem);
+  padding-left: calc(env(safe-area-inset-left, 0px) + 1rem);
+  padding-right: calc(env(safe-area-inset-right, 0px) + 1rem);
+}
+
+/* 固定 Liquid Glass ヘッダー（ステータスバー／ダイナミックアイランド一体型） */
+.liquid-header {
+  padding-top: calc(env(safe-area-inset-top, 0px) + 0.625rem);
+  padding-bottom: 0.625rem;
+  padding-left: calc(env(safe-area-inset-left, 0px) + 1rem);
+  padding-right: calc(env(safe-area-inset-right, 0px) + 1rem);
+  background: rgba(244, 251, 255, 0.72);
+  backdrop-filter: blur(36px) saturate(165%);
+  -webkit-backdrop-filter: blur(36px) saturate(165%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.76);
+  box-shadow:
+    inset 0 -1px 0 rgba(74, 163, 194, 0.08),
+    0 8px 24px -16px rgba(30, 58, 76, 0.16);
+}
+
 /* Liquid Glass メインカード */
 .liquid-glass {
   background: rgba(255, 255, 255, 0.46);

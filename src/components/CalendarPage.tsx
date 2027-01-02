@@ -90,7 +90,6 @@ export function CalendarPage({
   onSaveDailyHealthLog,
   onUpdateRemainingSheets,
 }: CalendarPageProps) {
-  void onUpdateRemainingSheets;
   const todayStr = useMemo(() => getTodayDateString(), []);
   const initialDate = useMemo(() => {
     const now = new Date();
@@ -627,6 +626,8 @@ export function CalendarPage({
         onTogglePillLog={onTogglePillLog}
         onSavePeriodRecord={onSavePeriodRecord}
         onDeletePeriodRecord={onDeletePeriodRecord}
+        onSaveDailyHealthLog={onSaveDailyHealthLog}
+        onUpdateRemainingSheets={onUpdateRemainingSheets}
       />
 
       {/* 予定一覧・カウントダウン */}

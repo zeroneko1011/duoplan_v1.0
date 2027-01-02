@@ -43,7 +43,11 @@ const EXCLUDED_MODEL_PATTERNS = [
   'live',
 ];
 
-let cachedWorkingModel: string | null = null;
+const RETRYABLE_STATUSES = new Set([404, 429, 500, 502, 503, 504]);
+
+let cachedModels: string[] = [];
+let cachedModelsAt = 0;
+const MODEL_CACHE_TTL_MS = 10 * 60 * 1000;
 
 function getHeader(
   headers: Record<string, string | string[] | undefined>,
@@ -80,21 +84,29 @@ async function verifyFirebaseUser(idToken: string): Promise<string | null> {
 function scoreModelName(id: string): number {
   let score = 0;
   if (id.includes('flash')) score += 100;
-  if (id.includes('lite')) score -= 10;
+  if (id.includes('lite')) score -= 8;
   if (id.includes('preview') || id.includes('exp')) score -= 5;
-  if (id.includes('gemini-3')) score += 40;
+  if (id.includes('gemini-3.5')) score += 45;
+  else if (id.includes('gemini-3')) score += 40;
   else if (id.includes('gemini-2.5')) score += 30;
   else if (id.includes('gemini-2.0')) score += 20;
   else if (id.includes('gemini-1.5')) score += 10;
   return score;
 }
 
-async function discoverAvailableModels(apiKey: string): Promise<string[]> {
+async function getAvailableModels(apiKey: string): Promise<string[]> {
+  if (
+    cachedModels.length > 0 &&
+    Date.now() - cachedModelsAt < MODEL_CACHE_TTL_MS
+  ) {
+    return cachedModels;
+  }
+
   try {
     const resp = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
     );
-    if (!resp.ok) return [];
+    if (!resp.ok) return cachedModels;
     const data = (await resp.json()) as { models?: ModelInfo[] };
     const candidates = (data.models ?? [])
       .filter((m) => {
@@ -109,9 +121,13 @@ async function discoverAvailableModels(apiKey: string): Promise<string[]> {
       .filter(Boolean);
 
     candidates.sort((a, b) => scoreModelName(b) - scoreModelName(a));
+    if (candidates.length > 0) {
+      cachedModels = candidates;
+      cachedModelsAt = Date.now();
+    }
     return candidates;
   } catch {
-    return [];
+    return cachedModels;
   }
 }
 
@@ -212,62 +228,58 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       : '',
   ].join('\n');
 
-  const initialModel =
-    process.env.GEMINI_MODEL?.trim() ||
-    cachedWorkingModel ||
-    'gemini-2.5-flash';
-
   try {
-    let usedModel = initialModel;
-    let geminiResp = await callGeminiModel(
-      geminiApiKey,
-      usedModel,
-      systemInstruction,
-      messages
-    );
+    const discovered = await getAvailableModels(geminiApiKey);
+    const configuredModel = process.env.GEMINI_MODEL?.trim();
+    const candidates = Array.from(
+      new Set([
+        ...(configuredModel ? [configuredModel] : []),
+        ...discovered,
+        'gemini-2.5-flash',
+      ])
+    ).slice(0, 5);
 
-    // 404 の場合はこの API キーで利用可能なモデル一覧を自動取得して再試行
-    if (geminiResp.status === 404) {
-      const available = await discoverAvailableModels(geminiApiKey);
-      const fallbackCandidates = available.filter((m) => m !== usedModel);
+    let usedModel = candidates[0] ?? 'gemini-2.5-flash';
+    let geminiResp: Response | null = null;
 
-      for (const candidate of fallbackCandidates.slice(0, 3)) {
-        usedModel = candidate;
-        geminiResp = await callGeminiModel(
-          geminiApiKey,
-          usedModel,
-          systemInstruction,
-          messages
-        );
-        if (geminiResp.ok || geminiResp.status !== 404) {
-          break;
+    for (const candidate of candidates) {
+      usedModel = candidate;
+      geminiResp = await callGeminiModel(
+        geminiApiKey,
+        usedModel,
+        systemInstruction,
+        messages
+      );
+      if (geminiResp.ok || !RETRYABLE_STATUSES.has(geminiResp.status)) {
+        break;
+      }
+    }
+
+    if (!geminiResp || !geminiResp.ok) {
+      const status = geminiResp?.status ?? 502;
+      let detail = '';
+      if (geminiResp) {
+        try {
+          const errJson = (await geminiResp.json()) as {
+            error?: { message?: string };
+          };
+          detail = errJson.error?.message ?? '';
+        } catch {
+          detail = await geminiResp.text();
         }
       }
-    }
+      console.error('[DuoPlan Gemini API Error]', usedModel, status, detail);
 
-    if (!geminiResp.ok) {
-      let detail = '';
-      try {
-        const errJson = (await geminiResp.json()) as {
-          error?: { message?: string };
-        };
-        detail = errJson.error?.message ?? '';
-      } catch {
-        detail = await geminiResp.text();
-      }
-      console.error(
-        '[DuoPlan Gemini API Error]',
-        usedModel,
-        geminiResp.status,
-        detail
-      );
-      res.status(502).json({
-        error: `Gemini API からの応答取得に失敗しました（status: ${geminiResp.status} / model: ${usedModel}${detail ? ` / ${detail.slice(0, 120)}` : ''}）。`,
-      });
+      const friendlyMessage =
+        status === 503
+          ? '現在 Gemini サーバーが混雑しています。少し時間を置いてもう一度お試しください。'
+          : status === 429
+            ? 'Gemini API の利用上限に達しています。少し時間を置いてお試しください。'
+            : `Gemini API からの応答取得に失敗しました（status: ${status} / model: ${usedModel}${detail ? ` / ${detail.slice(0, 120)}` : ''}）。`;
+
+      res.status(502).json({ error: friendlyMessage });
       return;
     }
-
-    cachedWorkingModel = usedModel;
 
     const result = (await geminiResp.json()) as {
       candidates?: Array<{

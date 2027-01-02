@@ -74,15 +74,13 @@ export function foldIcsLine(line: string): string {
   const chunks: string[] = [];
   let current = '';
   let currentBytes = 0;
-  let limit = 75;
 
   for (const ch of line) {
     const chBytes = encoder.encode(ch).length;
-    if (currentBytes + chBytes > limit && current.length > 0) {
+    if (currentBytes + chBytes > 75 && current.length > 0) {
       chunks.push(current);
       current = ` ${ch}`;
       currentBytes = 1 + chBytes;
-      limit = 75;
     } else {
       current += ch;
       currentBytes += chBytes;
@@ -94,51 +92,24 @@ export function foldIcsLine(line: string): string {
   return chunks.join('\r\n');
 }
 
-/**
- * RFC 5545 準拠の .ics コンテンツ（UTF-8 / CRLF 改行）を生成する
- */
-export function buildIcsContent(
+function buildVEventLines(
   input: IcsEventInput,
-  now: Date = new Date()
-): string {
+  dtstamp: string,
+  indexSuffix = 0
+): { lines: string[]; usesTimezone: boolean } | null {
   const dateParts = parseDateParts(input.date);
-  if (!dateParts) {
-    throw new Error('有効な日付（YYYY-MM-DD）が必要です。');
-  }
+  if (!dateParts) return null;
 
   const startTime = parseTimeParts(input.startTime);
   const endTime = parseTimeParts(input.endTime);
 
-  const safeUidBase = (input.id || `${input.date}-${Date.now()}`)
+  const safeUidBase = (input.id || `${input.date}-${Date.now()}-${indexSuffix}`)
     .replace(/[^a-zA-Z0-9._-]/g, '')
     .slice(0, 64);
-  const uid = `${safeUidBase || Date.now()}@duoplan.app`;
+  const uid = `${safeUidBase || `${Date.now()}-${indexSuffix}`}@duoplan.app`;
   const summary = escapeIcsText(input.title.trim() || 'DuoPlanの予定');
-  const dtstamp = formatUtcTimestamp(now);
 
-  const lines: string[] = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//DuoPlan//Calendar//JA',
-    'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
-  ];
-
-  if (startTime) {
-    lines.push(
-      'BEGIN:VTIMEZONE',
-      'TZID:Asia/Tokyo',
-      'BEGIN:STANDARD',
-      'DTSTART:19700101T000000',
-      'TZOFFSETFROM:+0900',
-      'TZOFFSETTO:+0900',
-      'TZNAME:JST',
-      'END:STANDARD',
-      'END:VTIMEZONE'
-    );
-  }
-
-  lines.push('BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${dtstamp}`);
+  const lines: string[] = ['BEGIN:VEVENT', `UID:${uid}`, `DTSTAMP:${dtstamp}`];
 
   if (startTime) {
     const startDt = new Date(
@@ -185,7 +156,11 @@ export function buildIcsContent(
   } else {
     // 終日イベント: RFC 5545 に従い DTEND は翌日（排他的）
     const startYmd = formatYmd(dateParts.year, dateParts.month, dateParts.day);
-    const nextDay = new Date(dateParts.year, dateParts.month - 1, dateParts.day + 1);
+    const nextDay = new Date(
+      dateParts.year,
+      dateParts.month - 1,
+      dateParts.day + 1
+    );
     const endYmd = formatYmd(
       nextDay.getFullYear(),
       nextDay.getMonth() + 1,
@@ -203,23 +178,75 @@ export function buildIcsContent(
     lines.push(`LOCATION:${escapeIcsText(input.location.trim())}`);
   }
 
-  lines.push('END:VEVENT', 'END:VCALENDAR');
+  lines.push('END:VEVENT');
+  return { lines, usesTimezone: Boolean(startTime) };
+}
 
+/**
+ * 複数イベントをまとめた RFC 5545 準拠の .ics コンテンツ（UTF-8 / CRLF 改行）を生成する
+ */
+export function buildMultipleEventsIcsContent(
+  inputs: IcsEventInput[],
+  now: Date = new Date()
+): string {
+  const dtstamp = formatUtcTimestamp(now);
+  const eventBlocks: string[][] = [];
+  let usesTimezone = false;
+
+  inputs.forEach((item, idx) => {
+    const built = buildVEventLines(item, dtstamp, idx);
+    if (!built) return;
+    eventBlocks.push(built.lines);
+    if (built.usesTimezone) usesTimezone = true;
+  });
+
+  if (eventBlocks.length === 0) {
+    throw new Error('書き出し可能な予定（有効な日付）がありません。');
+  }
+
+  const lines: string[] = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//DuoPlan//Calendar//JA',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+  ];
+
+  if (usesTimezone) {
+    lines.push(
+      'BEGIN:VTIMEZONE',
+      'TZID:Asia/Tokyo',
+      'BEGIN:STANDARD',
+      'DTSTART:19700101T000000',
+      'TZOFFSETFROM:+0900',
+      'TZOFFSETTO:+0900',
+      'TZNAME:JST',
+      'END:STANDARD',
+      'END:VTIMEZONE'
+    );
+  }
+
+  for (const block of eventBlocks) {
+    lines.push(...block);
+  }
+
+  lines.push('END:VCALENDAR');
   return `${lines.map(foldIcsLine).join('\r\n')}\r\n`;
 }
 
 /**
- * ブラウザ上で .ics ファイルを生成してダウンロード（iOS Safari 標準カレンダー連携対応）
+ * 単一イベント用の RFC 5545 準拠 .ics コンテンツを生成する
  */
-export function downloadEventIcs(input: IcsEventInput): void {
-  const ics = buildIcsContent(input);
+export function buildIcsContent(
+  input: IcsEventInput,
+  now: Date = new Date()
+): string {
+  return buildMultipleEventsIcsContent([input], now);
+}
+
+function triggerIcsDownload(ics: string, filename: string): void {
   const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
   const url = URL.createObjectURL(blob);
-
-  const safeTitle = (input.title.trim() || 'duoplan-event')
-    .replace(/[\\/:*?"<>|\s]+/g, '_')
-    .slice(0, 32);
-  const filename = `${input.date}_${safeTitle}.ics`;
 
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -233,4 +260,31 @@ export function downloadEventIcs(input: IcsEventInput): void {
   window.setTimeout(() => {
     URL.revokeObjectURL(url);
   }, 1500);
+}
+
+/**
+ * 単一イベントの .ics ファイルをダウンロードする
+ */
+export function downloadEventIcs(input: IcsEventInput): void {
+  const ics = buildIcsContent(input);
+  const safeTitle = (input.title.trim() || 'duoplan-event')
+    .replace(/[\\/:*?"<>|\s]+/g, '_')
+    .slice(0, 32);
+  triggerIcsDownload(ics, `${input.date}_${safeTitle}.ics`);
+}
+
+/**
+ * 複数イベントを 1 つの .ics ファイルとして一括ダウンロードする
+ */
+export function downloadEventsIcs(
+  inputs: IcsEventInput[],
+  filenameLabel = 'duoplan_events'
+): void {
+  if (inputs.length === 0) return;
+  const ics = buildMultipleEventsIcsContent(inputs);
+  const safeLabel = filenameLabel
+    .trim()
+    .replace(/[\\/:*?"<>|\s]+/g, '_')
+    .slice(0, 40);
+  triggerIcsDownload(ics, `${safeLabel || 'duoplan_events'}.ics`);
 }

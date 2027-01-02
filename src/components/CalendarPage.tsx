@@ -4,6 +4,7 @@ import {
   CalendarDays,
   CalendarPlus,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Cloud,
@@ -34,7 +35,7 @@ import {
   getPredictedPeriodDatesInRange,
   hasDailyHealthContent,
 } from '../lib/pillCalc';
-import { downloadEventIcs } from '../lib/icsExport';
+import { downloadEventIcs, downloadEventsIcs } from '../lib/icsExport';
 import { EventIcon } from './BoardIcons';
 import { CountdownSection } from './CountdownSection';
 import { DailyHealthEditor } from './DailyHealthEditor';
@@ -101,6 +102,8 @@ export function CalendarPage({
   const [calYear, setCalYear] = useState(initialDate.year);
   const [calMonth, setCalMonth] = useState(initialDate.month);
   const [selectedDate, setSelectedDate] = useState(todayStr);
+  const [showMonthPicker, setShowMonthPicker] = useState(false);
+  const [pickerYear, setPickerYear] = useState(initialDate.year);
 
   // 選択日クイック追加フォーム・体調編集フォーム
   const [showQuickAdd, setShowQuickAdd] = useState(false);
@@ -183,6 +186,27 @@ export function CalendarPage({
     [events, selectedDate]
   );
 
+  const monthEvents = useMemo(
+    () =>
+      events
+        .filter(
+          (ev) => ev.date >= monthRange.start && ev.date <= monthRange.end
+        )
+        .sort((a, b) => a.date.localeCompare(b.date)),
+    [events, monthRange.start, monthRange.end]
+  );
+
+  const pickerYearOptions = useMemo(() => {
+    const base = initialDate.year;
+    const minY = Math.min(base - 10, pickerYear - 2);
+    const maxY = Math.max(base + 10, pickerYear + 2);
+    const list: number[] = [];
+    for (let y = minY; y <= maxY; y += 1) {
+      list.push(y);
+    }
+    return list;
+  }, [initialDate.year, pickerYear]);
+
   const selectedDayPillLog = pillTracker.pillLogs[selectedDate] ?? null;
   const selectedDayHealthLog = pillTracker.dailyLogs[selectedDate] ?? null;
   const selectedDayHasHealth = hasDailyHealthContent(selectedDayHealthLog);
@@ -217,13 +241,31 @@ export function CalendarPage({
     }
     setCalYear(nextYear);
     setCalMonth(nextMonth);
+    setPickerYear(nextYear);
+    setShowMonthPicker(false);
   };
 
   const resetToday = () => {
     const now = new Date();
     setCalYear(now.getFullYear());
     setCalMonth(now.getMonth());
+    setPickerYear(now.getFullYear());
     setSelectedDate(todayStr);
+    setShowMonthPicker(false);
+  };
+
+  const handleToggleMonthPicker = () => {
+    if (!showMonthPicker) {
+      setPickerYear(calYear);
+    }
+    setShowMonthPicker((prev) => !prev);
+  };
+
+  const handleSelectYearMonth = (year: number, monthIndex: number) => {
+    setCalYear(year);
+    setCalMonth(monthIndex);
+    setPickerYear(year);
+    setShowMonthPicker(false);
   };
 
   const handleQuickAddSubmit = async (e: FormEvent) => {
@@ -251,15 +293,27 @@ export function CalendarPage({
       {/* 月間カレンダー */}
       <section className="liquid-glass rounded-[28px] p-5 space-y-4">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleToggleMonthPicker}
+            aria-expanded={showMonthPicker}
+            aria-label="年月を指定"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 -ml-1.5 rounded-full hover:bg-white/60 transition cursor-pointer"
+          >
             <CalendarDays
               className="w-4 h-4 text-[#4AA3C2]"
               strokeWidth={1.75}
             />
-            <h2 className="text-[15px] font-semibold text-[#1E3A4C] tabular-nums">
+            <span className="text-[15px] font-semibold text-[#1E3A4C] tabular-nums">
               {calYear}年{calMonth + 1}月
-            </h2>
-          </div>
+            </span>
+            <ChevronDown
+              className={`w-3.5 h-3.5 text-[#5C7A8C] transition-transform ${
+                showMonthPicker ? 'rotate-180' : ''
+              }`}
+              strokeWidth={1.75}
+            />
+          </button>
 
           <div className="flex items-center gap-1">
             <button
@@ -287,6 +341,64 @@ export function CalendarPage({
             </button>
           </div>
         </div>
+
+        {/* 年月ジャンプピッカー */}
+        {showMonthPicker && (
+          <div className="liquid-surface rounded-2xl p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setPickerYear((y) => Math.max(1970, y - 1))}
+                aria-label="前年"
+                className="liquid-pill p-1.5 rounded-full text-[#5C7A8C] hover:text-[#1E3A4C] cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </button>
+
+              <select
+                aria-label="年を選択"
+                value={pickerYear}
+                onChange={(e) => setPickerYear(Number(e.target.value))}
+                className="liquid-input px-3.5 py-1.5 rounded-full text-xs font-semibold text-[#1E3A4C] tabular-nums cursor-pointer"
+              >
+                {pickerYearOptions.map((y) => (
+                  <option key={y} value={y}>
+                    {y}年
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setPickerYear((y) => Math.min(2100, y + 1))}
+                aria-label="翌年"
+                className="liquid-pill p-1.5 rounded-full text-[#5C7A8C] hover:text-[#1E3A4C] cursor-pointer"
+              >
+                <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1.5">
+              {Array.from({ length: 12 }, (_, mIdx) => {
+                const isCurrent = pickerYear === calYear && mIdx === calMonth;
+                return (
+                  <button
+                    key={mIdx}
+                    type="button"
+                    onClick={() => handleSelectYearMonth(pickerYear, mIdx)}
+                    className={`py-2 rounded-xl text-xs font-medium tabular-nums transition cursor-pointer ${
+                      isCurrent
+                        ? 'bg-[#4AA3C2] text-white shadow-xs'
+                        : 'bg-white/65 border border-white/85 text-[#1E3A4C] hover:bg-white'
+                    }`}
+                  >
+                    {mIdx + 1}月
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* 曜日ヘッダー */}
         <div className="grid grid-cols-7 text-center text-[10.5px] font-medium text-[#7D99AA]">
@@ -388,24 +500,47 @@ export function CalendarPage({
           })}
         </div>
 
-        {/* 凡例 */}
-        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[10.5px] text-[#5C7A8C] px-1">
-          <span className="inline-flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#4AA3C2]" />
-            <span>予定</span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-md bg-[#F7DDE6] border border-[#D47292]/30" />
-            <span>生理予定</span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-md bg-[#D47292]/25 border border-[#D47292]/55" />
-            <span>生理記録</span>
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-md bg-[#FBF0F6] border border-dashed border-[#D47292]/45" />
-            <span>PMS目安</span>
-          </span>
+        {/* 凡例＋表示月の予定一括書き出し */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+          <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-[10.5px] text-[#5C7A8C]">
+            <span className="inline-flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#4AA3C2]" />
+              <span>予定</span>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-md bg-[#F7DDE6] border border-[#D47292]/30" />
+              <span>生理予定</span>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-md bg-[#D47292]/25 border border-[#D47292]/55" />
+              <span>生理記録</span>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span className="w-2.5 h-2.5 rounded-md bg-[#FBF0F6] border border-dashed border-[#D47292]/45" />
+              <span>PMS目安</span>
+            </span>
+          </div>
+
+          {monthEvents.length > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                downloadEventsIcs(
+                  monthEvents.map((ev) => ({
+                    id: ev.id,
+                    title: ev.title,
+                    date: ev.date,
+                    memo: ev.memo,
+                  })),
+                  `duoplan_${calYear}-${pad(calMonth + 1)}`
+                )
+              }
+              className="liquid-pill inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-medium text-[#2B7894] cursor-pointer tabular-nums"
+            >
+              <CalendarPlus className="w-3 h-3 text-[#4AA3C2]" strokeWidth={1.75} />
+              <span>{calMonth + 1}月分を一括書出（{monthEvents.length}件）</span>
+            </button>
+          )}
         </div>
 
         {/* 選択日の詳細＆クイック追加 */}

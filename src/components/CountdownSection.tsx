@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { EVENT_ICON_OPTIONS, type BoardEvent } from '../types/board';
 import type { EventInput } from '../hooks/useFirestoreBoard';
-import { downloadEventIcs } from '../lib/icsExport';
+import { downloadEventIcs, downloadEventsIcs } from '../lib/icsExport';
 import { EventIcon, normalizeEventIconKey } from './BoardIcons';
 
 type CountdownSectionProps = {
@@ -183,8 +183,9 @@ export function CountdownSection({
 }: CountdownSectionProps) {
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [showBulkExport, setShowBulkExport] = useState(false);
 
-  const { primaryEvent, secondaryUpcoming, pastEvents } = useMemo(() => {
+  const { primaryEvent, secondaryUpcoming, upcomingAll, pastEvents } = useMemo(() => {
     const withDiff = events.map((ev) => ({
       event: ev,
       diffDays: getDaysDiff(ev.date),
@@ -201,9 +202,24 @@ export function CountdownSection({
     return {
       primaryEvent: upcoming[0] ?? null,
       secondaryUpcoming: upcoming.slice(1),
+      upcomingAll: upcoming.map((item) => item.event),
       pastEvents: past,
     };
   }, [events]);
+
+  const handleBulkExport = (targetEvents: BoardEvent[], label: string) => {
+    if (targetEvents.length === 0) return;
+    downloadEventsIcs(
+      targetEvents.map((ev) => ({
+        id: ev.id,
+        title: ev.title,
+        date: ev.date,
+        memo: ev.memo,
+      })),
+      label
+    );
+    setShowBulkExport(false);
+  };
 
   const handleOpenAdd = () => {
     setEditingId(null);
@@ -345,15 +361,71 @@ export function CountdownSection({
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={handleOpenAdd}
-          className="liquid-pill inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-[#1E3A4C] cursor-pointer"
-        >
-          <Plus className="w-3.5 h-3.5 text-[#4AA3C2]" strokeWidth={1.75} />
-          <span>{isAdding ? '閉じる' : '追加'}</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {events.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsAdding(false);
+                setShowBulkExport((prev) => !prev);
+              }}
+              className="liquid-pill inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-medium text-[#2B7894] cursor-pointer"
+            >
+              <CalendarPlus
+                className="w-3.5 h-3.5 text-[#4AA3C2]"
+                strokeWidth={1.75}
+              />
+              <span>一括書出</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setShowBulkExport(false);
+              handleOpenAdd();
+            }}
+            className="liquid-pill inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-[#1E3A4C] cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5 text-[#4AA3C2]" strokeWidth={1.75} />
+            <span>{isAdding ? '閉じる' : '追加'}</span>
+          </button>
+        </div>
       </div>
+
+      {/* 一括カレンダー書き出し選択バー */}
+      {showBulkExport && events.length > 0 && (
+        <div className="liquid-surface rounded-2xl p-3.5 space-y-2.5">
+          <p className="text-[11px] font-medium text-[#5C7A8C]">
+            標準カレンダーへまとめて追加（.ics）
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {upcomingAll.length > 0 && (
+              <button
+                type="button"
+                onClick={() =>
+                  handleBulkExport(upcomingAll, 'duoplan_upcoming')
+                }
+                className="liquid-btn-primary inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-medium cursor-pointer tabular-nums"
+              >
+                <CalendarPlus className="w-3.5 h-3.5" strokeWidth={1.75} />
+                <span>今後の予定（{upcomingAll.length}件）</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => handleBulkExport(events, 'duoplan_all_events')}
+              className="liquid-pill inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs font-medium text-[#1E3A4C] cursor-pointer tabular-nums"
+            >
+              <CalendarPlus
+                className="w-3.5 h-3.5 text-[#4AA3C2]"
+                strokeWidth={1.75}
+              />
+              <span>すべての予定（{events.length}件）</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 追加フォーム */}
       {isAdding && (

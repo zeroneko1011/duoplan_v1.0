@@ -21,6 +21,7 @@ import { BoardSkeleton } from './components/BoardSkeleton';
 import { ProfileSection } from './components/ProfileSection';
 import { AnniversaryCard } from './components/AnniversaryCard';
 import { PillHomeCard } from './components/PillHomeCard';
+import { MemorySpotlightCard } from './components/MemorySpotlightCard';
 import { EventIcon, GeminiSparkIcon } from './components/BoardIcons';
 import type { GeminiMessage } from './components/GeminiSheet';
 import { useAuth } from './hooks/useAuth';
@@ -126,6 +127,8 @@ export function App() {
     updateEvent,
     deleteEvent,
     saveMyProfile,
+    updateMyStatus,
+    setPartnerReaction,
     addItem,
     updateItem,
     toggleItem,
@@ -294,6 +297,8 @@ export function App() {
               partnerProfile={partnerProfile}
               googlePhotoUrl={user.photoURL ?? ''}
               onSave={saveMyProfile}
+              onQuickStatus={updateMyStatus}
+              onReactPartner={setPartnerReaction}
             />
 
             <AnniversaryCard
@@ -384,6 +389,11 @@ export function App() {
                 </button>
               )}
             </section>
+
+            <MemorySpotlightCard
+              memories={memories}
+              onOpenMemories={() => handleTabChange('memories')}
+            />
 
             {/* 他タブへのクイック導線 */}
             <div className="grid grid-cols-3 gap-2.5">

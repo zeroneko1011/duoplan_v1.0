@@ -134,17 +134,51 @@ export const AVATAR_SYMBOL_OPTIONS: { key: AvatarSymbolKey; label: string }[] = 
 
 export const STATUS_PRESETS = [
   '仕事中',
+  '仕事おわった',
   '休憩中',
+  'ごはん中',
+  'ねむい',
+  '甘えたい',
+  'おうち時間',
   '移動中',
-  'おなかすいた',
   '帰宅',
   'おやすみ',
 ] as const;
+
+export type ProfileReactionKey = 'heart' | 'coffee' | 'sparkles' | 'thumbsUp';
+
+export const PROFILE_REACTION_OPTIONS: {
+  key: ProfileReactionKey;
+  label: string;
+}[] = [
+  { key: 'heart', label: 'いいね' },
+  { key: 'coffee', label: 'おつかれさま' },
+  { key: 'sparkles', label: 'うれしい' },
+  { key: 'thumbsUp', label: 'りょうかい' },
+];
+
+export const PROFILE_REACTION_META: Record<
+  ProfileReactionKey,
+  { key: ProfileReactionKey; label: string }
+> = {
+  heart: PROFILE_REACTION_OPTIONS[0],
+  coffee: PROFILE_REACTION_OPTIONS[1],
+  sparkles: PROFILE_REACTION_OPTIONS[2],
+  thumbsUp: PROFILE_REACTION_OPTIONS[3],
+};
+
+export type PartnerReaction = {
+  key: ProfileReactionKey;
+  targetStatusUpdatedAt: number;
+  updatedAt: number;
+};
 
 export type UserProfile = {
   uid: string;
   displayName: string;
   statusMessage: string;
+  statusUpdatedAt?: number;
+  partnerReaction?: PartnerReaction | null;
   avatarType: 'emoji' | 'image';
   avatarEmoji: string; // AvatarSymbolKey（旧絵文字データとも後方互換）
   avatarBg: AvatarBgKey;

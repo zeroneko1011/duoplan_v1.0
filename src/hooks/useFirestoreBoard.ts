@@ -23,6 +23,7 @@ import type {
   HealthSymptom,
   MemoryEntry,
   NoteTag,
+  PartnerReaction,
   PeriodCondition,
   PeriodRecord,
   PillConfig,
@@ -31,6 +32,7 @@ import type {
   PillTrackerData,
   PillType,
   Priority,
+  ProfileReactionKey,
   SharedNote,
   TabKey,
   TrackingMode,
@@ -46,7 +48,10 @@ export type EventInput = {
   emoji: string;
 };
 
-export type ProfileInput = Omit<UserProfile, 'uid' | 'updatedAt'>;
+export type ProfileInput = Omit<
+  UserProfile,
+  'uid' | 'updatedAt' | 'statusUpdatedAt' | 'partnerReaction'
+>;
 
 export type MemoryInput = {
   title: string;
@@ -304,6 +309,29 @@ function isValidAvatarBg(value: unknown): value is AvatarBgKey {
   );
 }
 
+function isValidProfileReactionKey(value: unknown): value is ProfileReactionKey {
+  return (
+    value === 'heart' ||
+    value === 'coffee' ||
+    value === 'sparkles' ||
+    value === 'thumbsUp'
+  );
+}
+
+function parsePartnerReaction(raw: unknown): PartnerReaction | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const obj = raw as Record<string, unknown>;
+  if (!isValidProfileReactionKey(obj.key)) return null;
+  return {
+    key: obj.key,
+    targetStatusUpdatedAt:
+      typeof obj.targetStatusUpdatedAt === 'number'
+        ? obj.targetStatusUpdatedAt
+        : 0,
+    updatedAt: typeof obj.updatedAt === 'number' ? obj.updatedAt : 0,
+  };
+}
+
 function createFallbackProfile(user: User | null): UserProfile {
   const defaultName = user?.displayName?.trim().split(/\s+/)[0] || '自分';
   const photo = user?.photoURL ?? '';
@@ -549,14 +577,25 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
       (snapshot) => {
         const nextProfiles: UserProfile[] = snapshot.docs.map((docSnap) => {
           const data = docSnap.data();
+          const statusMessage =
+            typeof data.statusMessage === 'string' ? data.statusMessage : '';
+          const updatedAt =
+            typeof data.updatedAt === 'number' ? data.updatedAt : 0;
+          const statusUpdatedAt =
+            typeof data.statusUpdatedAt === 'number'
+              ? data.statusUpdatedAt
+              : statusMessage
+                ? updatedAt
+                : 0;
           return {
             uid: docSnap.id,
             displayName:
               typeof data.displayName === 'string' && data.displayName.trim()
                 ? data.displayName
                 : 'ユーザー',
-            statusMessage:
-              typeof data.statusMessage === 'string' ? data.statusMessage : '',
+            statusMessage,
+            statusUpdatedAt,
+            partnerReaction: parsePartnerReaction(data.partnerReaction),
             avatarType: data.avatarType === 'image' ? 'image' : 'emoji',
             avatarEmoji:
               typeof data.avatarEmoji === 'string' && data.avatarEmoji.trim()
@@ -565,7 +604,7 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
             avatarBg: isValidAvatarBg(data.avatarBg) ? data.avatarBg : 'ice',
             avatarImage:
               typeof data.avatarImage === 'string' ? data.avatarImage : '',
-            updatedAt: typeof data.updatedAt === 'number' ? data.updatedAt : 0,
+            updatedAt,
           };
         });
         setProfiles(nextProfiles);
@@ -981,6 +1020,15 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
     async (input: ProfileInput) => {
       if (!db || !currentUser) return;
       const firestore = db;
+      const now = Date.now();
+      const trimmedStatus = input.statusMessage.trim();
+      const statusChanged = trimmedStatus !== myProfile.statusMessage;
+      const nextStatusUpdatedAt = statusChanged
+        ? trimmedStatus
+          ? now
+          : 0
+        : (myProfile.statusUpdatedAt ?? (trimmedStatus ? myProfile.updatedAt : 0));
+
       await runWrite(
         async () => {
           await setDoc(
@@ -988,18 +1036,74 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
             {
               uid: currentUser.uid,
               displayName: input.displayName.trim() || '自分',
-              statusMessage: input.statusMessage.trim(),
+              statusMessage: trimmedStatus,
+              statusUpdatedAt: nextStatusUpdatedAt,
               avatarType: input.avatarType,
               avatarEmoji: input.avatarEmoji || 'snowflake',
               avatarBg: input.avatarBg,
               avatarImage: input.avatarImage,
-              updatedAt: Date.now(),
+              updatedAt: now,
             },
             { merge: true }
           );
         },
         'プロフィールを保存しました',
         true
+      );
+    },
+    [currentUser, myProfile.statusMessage, myProfile.statusUpdatedAt, myProfile.updatedAt, runWrite]
+  );
+
+  const updateMyStatus = useCallback(
+    async (statusMessage: string) => {
+      if (!db || !currentUser) return;
+      const firestore = db;
+      const trimmed = statusMessage.trim();
+      const now = Date.now();
+      await runWrite(
+        async () => {
+          await setDoc(
+            doc(firestore, 'profiles', currentUser.uid),
+            {
+              uid: currentUser.uid,
+              displayName: myProfile.displayName,
+              statusMessage: trimmed,
+              statusUpdatedAt: trimmed ? now : 0,
+              updatedAt: now,
+            },
+            { merge: true }
+          );
+        },
+        trimmed ? 'ステータスを更新しました' : 'ステータスをクリアしました'
+      );
+    },
+    [currentUser, myProfile.displayName, runWrite]
+  );
+
+  const setPartnerReaction = useCallback(
+    async (key: ProfileReactionKey | null, targetStatusUpdatedAt: number) => {
+      if (!db || !currentUser) return;
+      const firestore = db;
+      const now = Date.now();
+      const nextReaction: PartnerReaction | null = key
+        ? {
+            key,
+            targetStatusUpdatedAt,
+            updatedAt: now,
+          }
+        : null;
+      await runWrite(
+        async () => {
+          await setDoc(
+            doc(firestore, 'profiles', currentUser.uid),
+            {
+              uid: currentUser.uid,
+              partnerReaction: nextReaction,
+            },
+            { merge: true }
+          );
+        },
+        key ? 'リアクションを送りました' : 'リアクションを取り消しました'
       );
     },
     [currentUser, runWrite]
@@ -1272,6 +1376,8 @@ export function useFirestoreBoard(enabled: boolean, currentUser: User | null) {
     updateEvent,
     deleteEvent,
     saveMyProfile,
+    updateMyStatus,
+    setPartnerReaction,
     addItem,
     updateItem,
     toggleItem,

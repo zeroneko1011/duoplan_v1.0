@@ -274,8 +274,8 @@ export function ProfileSection({
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2.5">
             {/* 自分 */}
-            <div className="liquid-surface rounded-2xl p-3 flex flex-col justify-between gap-2.5">
-              <div className="flex items-center justify-between gap-1.5">
+            <div className="liquid-surface rounded-2xl p-3 flex flex-col">
+              <div className="flex items-center justify-between gap-1.5 min-h-[40px]">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <AvatarCircle
                     key={`${myProfile.avatarType}-${myProfile.avatarImage}`}
@@ -304,31 +304,31 @@ export function ProfileSection({
                 </button>
               </div>
 
-              <div className="space-y-1.5">
-                <button
-                  type="button"
-                  onClick={openEdit}
-                  className="w-full text-left rounded-xl bg-white/55 border border-white/75 px-2.5 py-2 text-[11px] leading-snug hover:bg-white/80 transition cursor-pointer"
-                >
-                  {myProfile.statusMessage ? (
-                    <div className="space-y-0.5">
-                      <p className="text-[#1E3A4C] break-words">
-                        {myProfile.statusMessage}
+              <button
+                type="button"
+                onClick={openEdit}
+                className="mt-3 w-full text-left rounded-xl bg-white/55 border border-white/75 px-2.5 py-2 text-[11px] leading-snug hover:bg-white/80 transition cursor-pointer"
+              >
+                {myProfile.statusMessage ? (
+                  <div className="space-y-0.5">
+                    <p className="text-[#1E3A4C] break-words">
+                      {myProfile.statusMessage}
+                    </p>
+                    {myStatusTimeLabel && (
+                      <p className="text-[9.5px] text-[#7D99AA] tabular-nums">
+                        {myStatusTimeLabel}
                       </p>
-                      {myStatusTimeLabel && (
-                        <p className="text-[9.5px] text-[#7D99AA] tabular-nums">
-                          {myStatusTimeLabel}
-                        </p>
-                      )}
-                    </div>
-                  ) : (
-                    <span className="text-[#7D99AA]">ステータスを入力</span>
-                  )}
-                </button>
+                    )}
+                  </div>
+                ) : (
+                  <span className="text-[#7D99AA]">ステータスを入力</span>
+                )}
+              </button>
 
-                {/* パートナーから届いたリアクション（さりげないピル表示） */}
-                {receivedReaction && partnerProfile && (
-                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#CFEBF8]/65 border border-white/80 text-[10px] font-medium text-[#2B6E88] max-w-full">
+              {/* パートナーから届いたリアクション（右カードのリアクション列と下端位置を揃える） */}
+              {receivedReaction && partnerProfile && (
+                <div className="mt-auto pt-3 flex items-center">
+                  <div className="h-7 inline-flex items-center gap-1 px-2.5 rounded-full bg-[#CFEBF8]/65 border border-white/80 text-[10px] font-medium text-[#2B6E88] max-w-full">
                     <ReactionIcon
                       reactionKey={receivedReaction.key}
                       className="w-3 h-3 text-[#4AA3C2] shrink-0"
@@ -342,15 +342,15 @@ export function ProfileSection({
                       </span>
                     )}
                   </div>
-                )}
-              </div>
+                </div>
+              )}
             </div>
 
             {/* パートナー */}
-            <div className="liquid-surface rounded-2xl p-3 flex flex-col justify-between gap-2.5">
+            <div className="liquid-surface rounded-2xl p-3 flex flex-col">
               {partnerProfile ? (
                 <>
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-2.5 min-w-0 min-h-[40px]">
                     <AvatarCircle
                       key={`${partnerProfile.avatarType}-${partnerProfile.avatarImage}`}
                       avatarType={partnerProfile.avatarType}
@@ -368,55 +368,53 @@ export function ProfileSection({
                     </div>
                   </div>
 
-                  <div className="space-y-2">
-                    <div className="w-full rounded-xl bg-white/55 border border-white/75 px-2.5 py-2 text-[11px] leading-snug">
-                      {partnerProfile.statusMessage ? (
-                        <div className="space-y-0.5">
-                          <p className="text-[#1E3A4C] break-words">
-                            {partnerProfile.statusMessage}
+                  <div className="mt-3 w-full rounded-xl bg-white/55 border border-white/75 px-2.5 py-2 text-[11px] leading-snug">
+                    {partnerProfile.statusMessage ? (
+                      <div className="space-y-0.5">
+                        <p className="text-[#1E3A4C] break-words">
+                          {partnerProfile.statusMessage}
+                        </p>
+                        {partnerStatusTimeLabel && (
+                          <p className="text-[9.5px] text-[#7D99AA] tabular-nums">
+                            {partnerStatusTimeLabel}
                           </p>
-                          {partnerStatusTimeLabel && (
-                            <p className="text-[9.5px] text-[#7D99AA] tabular-nums">
-                              {partnerStatusTimeLabel}
-                            </p>
-                          )}
-                        </div>
-                      ) : (
-                        <span className="text-[#7D99AA]">未設定</span>
-                      )}
-                    </div>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-[#7D99AA]">未設定</span>
+                    )}
+                  </div>
 
-                    {/* パートナーへのワンタップリアクション（自分の profiles/{myUid} に保存） */}
-                    <div
-                      className="flex items-center justify-between gap-1"
-                      role="group"
-                      aria-label="パートナーへのリアクション"
-                    >
-                      {PROFILE_REACTION_OPTIONS.map((opt) => {
-                        const active = sentReaction?.key === opt.key;
-                        return (
-                          <button
-                            key={opt.key}
-                            type="button"
-                            disabled={updatingReaction}
-                            onClick={() => void handleReactionTap(opt.key)}
-                            title={opt.label}
-                            aria-label={`${opt.label}を送る`}
-                            aria-pressed={active}
-                            className={`flex-1 h-7 rounded-full flex items-center justify-center transition cursor-pointer disabled:opacity-50 ${
-                              active
-                                ? 'bg-[#4AA3C2] text-white shadow-xs'
-                                : 'bg-white/60 border border-white/80 text-[#5C7A8C] hover:bg-white/90 hover:text-[#1E3A4C]'
-                            }`}
-                          >
-                            <ReactionIcon
-                              reactionKey={opt.key}
-                              className="w-3.5 h-3.5"
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
+                  {/* パートナーへのワンタップリアクション（下端に固定） */}
+                  <div
+                    className="mt-auto pt-3 flex items-center justify-between gap-1"
+                    role="group"
+                    aria-label="パートナーへのリアクション"
+                  >
+                    {PROFILE_REACTION_OPTIONS.map((opt) => {
+                      const active = sentReaction?.key === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          disabled={updatingReaction}
+                          onClick={() => void handleReactionTap(opt.key)}
+                          title={opt.label}
+                          aria-label={`${opt.label}を送る`}
+                          aria-pressed={active}
+                          className={`flex-1 h-7 rounded-full flex items-center justify-center transition cursor-pointer disabled:opacity-50 ${
+                            active
+                              ? 'bg-[#4AA3C2] text-white shadow-xs'
+                              : 'bg-white/60 border border-white/80 text-[#5C7A8C] hover:bg-white/90 hover:text-[#1E3A4C]'
+                          }`}
+                        >
+                          <ReactionIcon
+                            reactionKey={opt.key}
+                            className="w-3.5 h-3.5"
+                          />
+                        </button>
+                      );
+                    })}
                   </div>
                 </>
               ) : (

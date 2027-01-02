@@ -2,12 +2,12 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --header-offset: calc(env(safe-area-inset-top, 0px) + 4.25rem);
+  --header-offset: calc(env(safe-area-inset-top, 0px) + 4.125rem);
 }
 
 @layer base {
   html {
-    background-color: #F4FBFF;
+    background-color: #EAF6FF;
     color: #1E3A4C;
     -webkit-tap-highlight-color: transparent;
     -webkit-text-size-adjust: 100%;
@@ -28,7 +28,7 @@
       "Yu Gothic UI",
       sans-serif;
     font-feature-settings: "palt" 1;
-    background-color: #F4FBFF;
+    background-color: #EAF6FF;
     color: #1E3A4C;
     min-height: 100vh;
     min-height: 100dvh;
@@ -84,13 +84,14 @@
   padding-right: calc(env(safe-area-inset-right, 0px) + 1rem);
 }
 
-/* 固定 Liquid Glass ヘッダー（ステータスバー／ダイナミックアイランド一体型） */
+/* 固定 Liquid Glass ヘッダー（top: 0 密着でダイナミックアイランド裏までシームレスに透過） */
 .liquid-header {
-  padding-top: calc(env(safe-area-inset-top, 0px) + 0.625rem);
+  top: 0;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 0.5rem);
   padding-bottom: 0.625rem;
   padding-left: calc(env(safe-area-inset-left, 0px) + 1rem);
   padding-right: calc(env(safe-area-inset-right, 0px) + 1rem);
-  background: rgba(244, 251, 255, 0.72);
+  background: rgba(234, 246, 255, 0.72);
   backdrop-filter: blur(36px) saturate(165%);
   -webkit-backdrop-filter: blur(36px) saturate(165%);
   border-bottom: 1px solid rgba(255, 255, 255, 0.76);

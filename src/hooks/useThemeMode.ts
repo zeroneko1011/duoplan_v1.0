@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 export type ThemeMode = 'system' | 'light' | 'dark';
 
 const STORAGE_KEY = 'duoplan:theme-mode';
-const LIGHT_THEME_COLOR = '#F4FBFF';
+const LIGHT_THEME_COLOR = '#EAF6FF';
 const DARK_THEME_COLOR = '#0A1520';
 
 function readStoredMode(): ThemeMode {
@@ -34,16 +34,6 @@ function applyThemeToDocument(isDark: boolean): void {
     themeMeta.setAttribute(
       'content',
       isDark ? DARK_THEME_COLOR : LIGHT_THEME_COLOR
-    );
-  }
-
-  const statusMeta = document.querySelector(
-    'meta[name="apple-mobile-web-app-status-bar-style"]'
-  );
-  if (statusMeta) {
-    statusMeta.setAttribute(
-      'content',
-      isDark ? 'black-translucent' : 'default'
     );
   }
 }

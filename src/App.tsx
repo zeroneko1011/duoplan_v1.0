@@ -660,10 +660,10 @@ export function App() {
 
   return (
     <div className="relative min-h-screen w-full max-w-full overflow-x-clip">
-      {/* Liquid Glass アンビエント・メッシュグラデーション背景 */}
+      {/* Liquid Glass アンビエント・メッシュグラデーション背景（top: 0 でダイナミックアイランド裏まで全面表示） */}
       <div
         aria-hidden="true"
-        className="fixed inset-0 pointer-events-none overflow-hidden z-0 bg-[#F4FBFF] dark:bg-gradient-to-b dark:from-[#0A1520] dark:via-[#0D1C2B] dark:to-[#112233] transition-colors duration-300"
+        className="fixed inset-0 pointer-events-none overflow-hidden z-0 bg-gradient-to-b from-[#EAF6FF] via-[#F2FAFF] to-[#F4FBFF] dark:from-[#0A1520] dark:via-[#0D1C2B] dark:to-[#112233] transition-colors duration-300"
       >
         <div className="absolute -top-24 -left-24 w-[380px] h-[380px] rounded-full bg-[#CFEBF8]/85 dark:bg-[#235474]/30 blur-[96px]" />
         <div className="absolute top-[22%] -right-28 w-[340px] h-[340px] rounded-full bg-[#4AA3C2]/18 dark:bg-[#4AA3C2]/18 blur-[110px]" />

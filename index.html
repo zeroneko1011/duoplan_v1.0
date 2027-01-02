@@ -8,10 +8,13 @@
     />
     <title>DuoPlan</title>
     <meta name="description" content="DuoPlan" />
-    <meta name="theme-color" content="#F4FBFF" />
+    <meta name="theme-color" content="#EAF6FF" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="black-translucent"
+    />
     <meta name="apple-mobile-web-app-title" content="DuoPlan" />
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -28,16 +31,7 @@
           root.dataset.theme = isDark ? 'dark' : 'light';
           var themeMeta = document.querySelector('meta[name="theme-color"]');
           if (themeMeta) {
-            themeMeta.setAttribute('content', isDark ? '#0A1520' : '#F4FBFF');
-          }
-          var statusMeta = document.querySelector(
-            'meta[name="apple-mobile-web-app-status-bar-style"]'
-          );
-          if (statusMeta) {
-            statusMeta.setAttribute(
-              'content',
-              isDark ? 'black-translucent' : 'default'
-            );
+            themeMeta.setAttribute('content', isDark ? '#0A1520' : '#EAF6FF');
           }
         } catch (e) {}
       })();

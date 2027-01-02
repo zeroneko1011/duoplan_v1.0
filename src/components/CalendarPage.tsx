@@ -1,31 +1,41 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import {
+  Activity,
   CalendarDays,
   Check,
   ChevronLeft,
   ChevronRight,
+  Cloud,
   Droplets,
+  HeartHandshake,
   Pill,
   Plus,
 } from 'lucide-react';
 import {
+  CARE_REQUEST_META,
   EVENT_ICON_OPTIONS,
+  HEALTH_SYMPTOM_META,
+  PERIOD_CONDITION_META,
   type AnniversaryConfig,
   type BoardEvent,
   type EventIconKey,
   type PillTrackerData,
 } from '../types/board';
 import type {
+  DailyHealthLogInput,
   EventInput,
   PeriodRecordInput,
   PillConfigInput,
 } from '../hooks/useFirestoreBoard';
 import {
   getActualPeriodDatesInRange,
+  getPmsDatesInRange,
   getPredictedPeriodDatesInRange,
+  hasDailyHealthContent,
 } from '../lib/pillCalc';
 import { EventIcon } from './BoardIcons';
 import { CountdownSection } from './CountdownSection';
+import { DailyHealthEditor } from './DailyHealthEditor';
 import { PillPeriodSection } from './PillPeriodSection';
 
 type CalendarPageProps = {
@@ -42,6 +52,11 @@ type CalendarPageProps = {
     editId?: string
   ) => Promise<void>;
   onDeletePeriodRecord: (id: string) => Promise<void>;
+  onSaveDailyHealthLog: (
+    dateStr: string,
+    input: DailyHealthLogInput
+  ) => Promise<void>;
+  onUpdateRemainingSheets: (delta: number) => Promise<void>;
 };
 
 function pad(n: number): string {
@@ -72,7 +87,10 @@ export function CalendarPage({
   onTogglePillLog,
   onSavePeriodRecord,
   onDeletePeriodRecord,
+  onSaveDailyHealthLog,
+  onUpdateRemainingSheets,
 }: CalendarPageProps) {
+  void onUpdateRemainingSheets;
   const todayStr = useMemo(() => getTodayDateString(), []);
   const initialDate = useMemo(() => {
     const now = new Date();
@@ -83,8 +101,9 @@ export function CalendarPage({
   const [calMonth, setCalMonth] = useState(initialDate.month);
   const [selectedDate, setSelectedDate] = useState(todayStr);
 
-  // 選択日クイック追加フォーム
+  // 選択日クイック追加フォーム・体調編集フォーム
   const [showQuickAdd, setShowQuickAdd] = useState(false);
+  const [showHealthEditor, setShowHealthEditor] = useState(false);
   const [quickTitle, setQuickTitle] = useState('');
   const [quickMemo, setQuickMemo] = useState('');
   const [quickIcon, setQuickIcon] = useState<EventIconKey>('calendar');
@@ -120,9 +139,15 @@ export function CalendarPage({
       getPredictedPeriodDatesInRange(
         pillTracker.config,
         monthRange.start,
-        monthRange.end
+        monthRange.end,
+        pillTracker.periodRecords
       ),
-    [pillTracker.config, monthRange.start, monthRange.end]
+    [
+      pillTracker.config,
+      pillTracker.periodRecords,
+      monthRange.start,
+      monthRange.end,
+    ]
   );
 
   const actualPeriodDates = useMemo(
@@ -141,14 +166,31 @@ export function CalendarPage({
     ]
   );
 
+  const pmsDates = useMemo(
+    () =>
+      getPmsDatesInRange(
+        pillTracker,
+        monthRange.start,
+        monthRange.end,
+        todayStr
+      ),
+    [pillTracker, monthRange.start, monthRange.end, todayStr]
+  );
+
   const selectedDayEvents = useMemo(
     () => events.filter((ev) => ev.date === selectedDate),
     [events, selectedDate]
   );
 
   const selectedDayPillLog = pillTracker.pillLogs[selectedDate] ?? null;
+  const selectedDayHealthLog = pillTracker.dailyLogs[selectedDate] ?? null;
+  const selectedDayHasHealth = hasDailyHealthContent(selectedDayHealthLog);
   const selectedDayIsActualPeriod = actualPeriodDates.has(selectedDate);
   const selectedDayIsPredictedPeriod = predictedPeriodDates.has(selectedDate);
+  const selectedDayIsPms =
+    !selectedDayIsActualPeriod &&
+    !selectedDayIsPredictedPeriod &&
+    pmsDates.has(selectedDate);
 
   const calendarCells = useMemo(() => {
     const firstDay = new Date(calYear, calMonth, 1).getDay();
@@ -272,19 +314,29 @@ export function CalendarPage({
             const isActualPeriod = actualPeriodDates.has(dateStr);
             const isPredictedPeriod =
               !isActualPeriod && predictedPeriodDates.has(dateStr);
+            const isPmsDay =
+              !isActualPeriod && !isPredictedPeriod && pmsDates.has(dateStr);
             const hasPillLog = Boolean(pillTracker.pillLogs[dateStr]);
+            const hasHealthLog = hasDailyHealthContent(
+              pillTracker.dailyLogs[dateStr]
+            );
 
             let cellStyle = 'text-[#1E3A4C] hover:bg-white/60';
             if (isSelected) {
               cellStyle =
                 isActualPeriod || isPredictedPeriod
                   ? 'bg-[#D47292] text-white shadow-sm'
-                  : 'bg-[#4AA3C2] text-white shadow-sm';
+                  : isPmsDay
+                    ? 'bg-[#C67A99] text-white shadow-sm'
+                    : 'bg-[#4AA3C2] text-white shadow-sm';
             } else if (isActualPeriod) {
               cellStyle =
                 'bg-[#D47292]/22 text-[#8F3A58] ring-1 ring-[#D47292]/45 font-medium';
             } else if (isPredictedPeriod) {
               cellStyle = 'bg-[#F7DDE6]/75 text-[#8F3A58]';
+            } else if (isPmsDay) {
+              cellStyle =
+                'bg-[#FBF0F6]/85 text-[#8F5368] border border-dashed border-[#D47292]/35';
             } else if (isToday) {
               cellStyle =
                 'bg-white/80 text-[#4AA3C2] ring-1 ring-[#4AA3C2]/45 font-semibold';
@@ -300,6 +352,7 @@ export function CalendarPage({
                 onClick={() => {
                   setSelectedDate(dateStr);
                   setShowQuickAdd(false);
+                  setShowHealthEditor(false);
                 }}
                 className={`py-1.5 rounded-2xl flex flex-col items-center justify-center transition cursor-pointer ${cellStyle}`}
               >
@@ -314,7 +367,10 @@ export function CalendarPage({
                       }`}
                     />
                   )}
-                  {(isActualPeriod || isPredictedPeriod || hasPillLog) && (
+                  {(isActualPeriod ||
+                    isPredictedPeriod ||
+                    hasPillLog ||
+                    hasHealthLog) && (
                     <span
                       className={`w-1 h-1 rounded-full ${
                         isSelected
@@ -346,8 +402,8 @@ export function CalendarPage({
             <span>生理記録</span>
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#D47292]" />
-            <span>服用・生理</span>
+            <span className="w-2.5 h-2.5 rounded-md bg-[#FBF0F6] border border-dashed border-[#D47292]/45" />
+            <span>PMS目安</span>
           </span>
         </div>
 
@@ -357,31 +413,63 @@ export function CalendarPage({
             <p className="text-xs font-semibold text-[#1E3A4C] tabular-nums">
               {formatJapaneseDate(selectedDate)}
             </p>
-            <button
-              type="button"
-              onClick={() => setShowQuickAdd((prev) => !prev)}
-              className="liquid-btn-primary px-3 py-1 rounded-full text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Plus className="w-3 h-3" strokeWidth={1.75} />
-              <span>{showQuickAdd ? '閉じる' : 'この日に追加'}</span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowHealthEditor((prev) => !prev);
+                  setShowQuickAdd(false);
+                }}
+                className="liquid-pill px-2.5 py-1 rounded-full text-[11px] font-medium text-[#9E4463] inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Activity
+                  className="w-3 h-3 text-[#D47292]"
+                  strokeWidth={1.75}
+                />
+                <span>{showHealthEditor ? '閉じる' : '体調'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowQuickAdd((prev) => !prev);
+                  setShowHealthEditor(false);
+                }}
+                className="liquid-btn-primary px-3 py-1 rounded-full text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3 h-3" strokeWidth={1.75} />
+                <span>{showQuickAdd ? '閉じる' : '予定を追加'}</span>
+              </button>
+            </div>
           </div>
 
-          {/* 選択日のピル・生理ステータス */}
+          {/* 選択日のピル・生理・PMSステータス */}
           {(selectedDayPillLog ||
             selectedDayIsActualPeriod ||
-            selectedDayIsPredictedPeriod) && (
+            selectedDayIsPredictedPeriod ||
+            selectedDayIsPms) && (
             <div className="flex flex-wrap gap-1.5">
               {selectedDayIsActualPeriod && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F7DDE6]/90 text-[#9E4463] text-[11px] font-medium">
-                  <Droplets className="w-3 h-3 text-[#D47292]" strokeWidth={1.75} />
+                  <Droplets
+                    className="w-3 h-3 text-[#D47292]"
+                    strokeWidth={1.75}
+                  />
                   <span>生理記録日</span>
                 </span>
               )}
               {!selectedDayIsActualPeriod && selectedDayIsPredictedPeriod && (
                 <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F7DDE6]/75 text-[#9E4463] text-[11px] font-medium">
-                  <Droplets className="w-3 h-3 text-[#D47292]" strokeWidth={1.75} />
+                  <Droplets
+                    className="w-3 h-3 text-[#D47292]"
+                    strokeWidth={1.75}
+                  />
                   <span>生理予定日</span>
+                </span>
+              )}
+              {selectedDayIsPms && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#FBF0F6] border border-dashed border-[#D47292]/45 text-[#9E4463] text-[11px] font-medium">
+                  <Cloud className="w-3 h-3 text-[#D47292]" strokeWidth={1.75} />
+                  <span>PMS目安</span>
                 </span>
               )}
               {selectedDayPillLog && (
@@ -392,6 +480,53 @@ export function CalendarPage({
                 </span>
               )}
             </div>
+          )}
+
+          {/* 選択日の体調・症状サマリー */}
+          {selectedDayHasHealth && selectedDayHealthLog && !showHealthEditor && (
+            <div className="liquid-surface-rose rounded-2xl px-3 py-2.5 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {selectedDayHealthLog.condition && (
+                  <span className="px-2 py-0.5 rounded-full bg-[#F7DDE6]/90 text-[#9E4463] text-[10.5px] font-medium">
+                    体調：{PERIOD_CONDITION_META[selectedDayHealthLog.condition].label}
+                  </span>
+                )}
+                {selectedDayHealthLog.symptoms.map((sym) => (
+                  <span
+                    key={sym}
+                    className="px-2 py-0.5 rounded-full bg-white/80 text-[#7E4C5E] text-[10.5px] border border-white/90"
+                  >
+                    {HEALTH_SYMPTOM_META[sym].label}
+                  </span>
+                ))}
+                {selectedDayHealthLog.careRequest && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FBF0F6] border border-[#D47292]/30 text-[#9E4463] text-[10.5px] font-medium">
+                    <HeartHandshake
+                      className="w-3 h-3 text-[#D47292]"
+                      strokeWidth={1.75}
+                    />
+                    <span>
+                      {CARE_REQUEST_META[selectedDayHealthLog.careRequest].label}
+                    </span>
+                  </span>
+                )}
+              </div>
+              {selectedDayHealthLog.note && (
+                <p className="text-[11.5px] text-[#6E4958] break-words">
+                  {selectedDayHealthLog.note}
+                </p>
+              )}
+            </div>
+          )}
+
+          {showHealthEditor && (
+            <DailyHealthEditor
+              dateStr={selectedDate}
+              heading="この日の体調・症状"
+              initialLog={selectedDayHealthLog}
+              onSave={onSaveDailyHealthLog}
+              onClose={() => setShowHealthEditor(false)}
+            />
           )}
 
           {showQuickAdd && (

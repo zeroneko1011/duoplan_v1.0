@@ -120,6 +120,8 @@ export function App() {
     togglePillLog,
     savePeriodRecord,
     deletePeriodRecord,
+    saveDailyHealthLog,
+    updateRemainingSheets,
     addEvent,
     updateEvent,
     deleteEvent,
@@ -446,6 +448,8 @@ export function App() {
             onTogglePillLog={togglePillLog}
             onSavePeriodRecord={savePeriodRecord}
             onDeletePeriodRecord={deletePeriodRecord}
+            onSaveDailyHealthLog={saveDailyHealthLog}
+            onUpdateRemainingSheets={updateRemainingSheets}
           />
         )}
 
